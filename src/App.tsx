@@ -5,6 +5,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { StockfishEngine } from './chess/engine';
+import TrainingPanel from './features/TrainingPanel';
 
 type GameMode = 'room' | 'computer';
 type GameSnapshot = {
@@ -24,6 +25,8 @@ type GameSnapshot = {
   turnStartedAt: number | null;
   paused: boolean;
   updatedAt: number;
+  /** Monotonic host revision; absent only in older v1 snapshots. */
+  revision?: number;
 };
 type AppMessage =
   | { app: 'F4T_CHESS'; type: 'HELLO'; version: 1 }
@@ -54,6 +57,23 @@ function fmt(ms: number) {
 function participantName(id: string) {
   return `https://www.free4talk.com/external-app-client.html?type=name&id=${encodeURIComponent(id)}&fontSize=13px&fontWeight=600&color=%23e8edf5`;
 }
+function playMoveSound(enabled: boolean, kind: 'move' | 'capture' | 'check' = 'move') {
+  if (!enabled) return;
+  try {
+    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const context = new AudioContextClass();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = kind === 'capture' ? 520 : kind === 'check' ? 660 : 420;
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.07, context.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.12);
+    oscillator.connect(gain); gain.connect(context.destination);
+    oscillator.start(); oscillator.stop(context.currentTime + 0.13);
+    oscillator.onended = () => void context.close();
+  } catch { /* Audio is an optional enhancement. */ }
+}
 
 export default function App() {
   const bridgeRef = useRef<Free4TalkBridge | null>(null);
@@ -78,6 +98,16 @@ export default function App() {
   const [drawOffer, setDrawOffer] = useState(false);
   const drawOfferRef = useRef(false);
   const [tick, setTick] = useState(Date.now());
+  const [boardTheme, setBoardTheme] = useState<'classic' | 'blue' | 'mono'>('classic');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
+  const [analysis, setAnalysis] = useState('Run analysis to evaluate the current position.');
+  const [analysisBestMove, setAnalysisBestMove] = useState('');
+  const [skillLevel, setSkillLevel] = useState(8);
+  const [rating, setRating] = useState(() => Number(localStorage.getItem('f4t-chess-rating') || 1200));
+  const [record, setRecord] = useState(() => { try { return JSON.parse(localStorage.getItem('f4t-chess-record') || '{"wins":0,"losses":0,"draws":0,"games":[]}'); } catch { return { wins: 0, losses: 0, draws: 0, games: [] as any[] }; } });
+  const processedRequests = useRef(new Set<string>());
+  const recordedGames = useRef(new Set<string>());
   const handlersRef = useRef<any>({});
   const startGameRef = useRef<(opponentId?: string) => void>(() => {});
 
@@ -101,6 +131,7 @@ export default function App() {
 
   const installSnapshot = useCallback((next: GameSnapshot) => {
     if (!next || next.version !== 1 || typeof next.fen !== 'string') return;
+    if (snapshotRef.current && next.gameId === snapshotRef.current.gameId && (next.revision || 0) <= (snapshotRef.current.revision || 0)) return;
     try {
       const chess = new Chess(next.fen);
       if (chess.fen() !== next.fen) return;
@@ -115,8 +146,10 @@ export default function App() {
   }, []);
 
   const publishState = useCallback((next: GameSnapshot) => {
-    installSnapshot(next);
-    broadcast({ app: 'F4T_CHESS', type: 'STATE', snapshot: next });
+    const currentRevision = snapshotRef.current?.revision || 0;
+    const authoritative = { ...next, revision: Math.max(next.revision || 0, currentRevision + 1) };
+    installSnapshot(authoritative);
+    broadcast({ app: 'F4T_CHESS', type: 'STATE', snapshot: authoritative });
   }, [broadcast, installSnapshot]);
 
   const updateAfterMove = useCallback((move: Move) => {
@@ -124,8 +157,19 @@ export default function App() {
     const current = snapshotRef.current;
     const chess = gameRef.current;
     const elapsed = current.turnStartedAt ? Math.max(0, Date.now() - current.turnStartedAt) : 0;
+    const activeRemaining = move.color === 'w' ? current.whiteMs : current.blackMs;
+    if (elapsed >= activeRemaining) {
+      chess.undo();
+      const winner = move.color === 'w' ? 'Black' : 'White';
+      publishState({ ...current, fen: chess.fen(), pgn: chess.pgn(), san: chess.history(),
+        whiteMs: move.color === 'w' ? 0 : current.whiteMs,
+        blackMs: move.color === 'b' ? 0 : current.blackMs,
+        result: move.color === 'w' ? '0-1' : '1-0', status: `${move.color === 'w' ? 'White' : 'Black'} flagged — ${winner} wins`,
+        turnStartedAt: null, updatedAt: Date.now() });
+      return;
+    }
     const next: GameSnapshot = {
-      ...current,
+      ...current, revision: (current.revision || 0) + 1,
       whiteMs: move.color === 'w' ? Math.max(0, current.whiteMs - elapsed) : current.whiteMs,
       blackMs: move.color === 'b' ? Math.max(0, current.blackMs - elapsed) : current.blackMs,
       fen: chess.fen(), pgn: chess.pgn(), san: chess.history(),
@@ -138,8 +182,9 @@ export default function App() {
       turnStartedAt: Date.now(), updatedAt: Date.now()
     };
     publishState(next);
+    playMoveSound(soundEnabled, move.captured ? 'capture' : chess.isCheck() ? 'check' : 'move');
     setNotice(`${move.san} played`);
-  }, [isOwner, publishState]);
+  }, [isOwner, publishState, soundEnabled]);
 
   const legalDests = useMemo(() => {
     const chess = gameRef.current;
@@ -193,6 +238,7 @@ export default function App() {
     if (!isOwner || !me) return;
     const blackId = mode === 'computer' ? 'STOCKFISH' : opponentId;
     if (!blackId) { setNotice('Ask another participant to open Free4Talk Chess first.'); return; }
+    if (mode === 'room' && !participantsRef.current.some(p => p.id === blackId && p.role === 'GUEST')) { setNotice('That opponent is no longer available. Choose someone currently in the app.'); return; }
     const next = makeSnapshot(mode, me.id, blackId, clockMinutes * 60);
     gameRef.current = new Chess();
     publishState(next);
@@ -209,6 +255,7 @@ export default function App() {
         const whiteResigns = s.whiteId === me?.id;
         publishState({ ...s, result: whiteResigns ? '0-1' : '1-0', status: whiteResigns ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
       } else if (action === 'DRAW_OFFER') {
+        drawOfferRef.current = true; setDrawOffer(true);
         handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.' });
         setNotice('Draw offer sent.');
       } else if (action === 'DRAW_ACCEPT') {
@@ -233,6 +280,9 @@ export default function App() {
         if (meRef.current?.role === 'OWNER' && snapshotRef.current) {
           const ids = list.filter(p => p.id !== meRef.current?.id).map(p => p.id);
           if (ids.length) bridge.send(ids, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+        } else if (meRef.current?.role === 'GUEST') {
+          const owner = list.find(p => p.role === 'OWNER');
+          if (owner) bridge.send(owner.id, { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 }, 'TCP');
         }
       } else if (message.cmd === 'DISPLAY_MODE') {
         const mode = message.data === 'MINIMIZED' ? 'MINIMIZED' : 'NORMAL';
@@ -252,6 +302,9 @@ export default function App() {
           if (participantsRef.current.find(p => p.id === sender)?.role === 'OWNER') handlersRef.current.installSnapshot(data.snapshot);
         } else if (data.type === 'MOVE_REQUEST' && meRef.current?.role === 'OWNER') {
           if (!snapshotRef.current || data.gameId !== snapshotRef.current.gameId) return;
+          if (typeof data.requestId !== 'string' || processedRequests.current.has(data.requestId)) return;
+          processedRequests.current.add(data.requestId);
+          if (processedRequests.current.size > 500) processedRequests.current.clear();
           const s = snapshotRef.current;
           const expectedPlayer = gameRef.current.turn() === 'w' ? s.whiteId : s.blackId;
           if (sender !== expectedPlayer || expectedPlayer === 'STOCKFISH') return;
@@ -262,7 +315,6 @@ export default function App() {
           } catch { /* Invalid guest moves are rejected silently. */ }
         } else if (data.type === 'ACTION' && meRef.current?.role === 'OWNER' && snapshotRef.current && data.gameId === snapshotRef.current.gameId) {
           const s = snapshotRef.current;
-          const expectedPlayer = gameRef.current.turn() === 'w' ? s.whiteId : s.blackId;
           if (sender !== s.whiteId && sender !== s.blackId) return;
           if (data.action === 'RESIGN') {
             handlersRef.current.publishState({ ...s, result: sender === s.whiteId ? '0-1' : '1-0', status: sender === s.whiteId ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
@@ -299,8 +351,11 @@ export default function App() {
     };
     if (!boardApi.current) boardApi.current = Chessground(boardElement.current, config);
     else boardApi.current.set(config);
+    boardElement.current.dataset.theme = boardTheme;
     return () => { /* Keep board instance mounted between state updates. */ };
-  }, [snapshot, orientation, isOwner, me, legalDests, requestMove]);
+  }, [snapshot, orientation, isOwner, me, legalDests, requestMove, boardTheme]);
+
+  useEffect(() => () => { boardApi.current?.destroy(); engineRef.current?.dispose(); }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick(Date.now()), 250);
@@ -313,7 +368,7 @@ export default function App() {
     const whiteTurn = gameRef.current.turn() === 'w';
     const remaining = (whiteTurn ? snapshot.whiteMs : snapshot.blackMs) - elapsed;
     if (remaining <= 0) {
-      const next = { ...snapshot, result: whiteTurn ? '0-1' : '1-0', status: whiteTurn ? 'White flagged — Black wins' : 'Black flagged — White wins', turnStartedAt: null, updatedAt: Date.now() };
+      const next = { ...snapshot, whiteMs: whiteTurn ? 0 : snapshot.whiteMs, blackMs: whiteTurn ? snapshot.blackMs : 0, result: whiteTurn ? '0-1' : '1-0', status: whiteTurn ? 'White flagged — Black wins' : 'Black flagged — White wins', turnStartedAt: null, updatedAt: Date.now() };
       publishState(next);
     }
   }, [tick, snapshot, isOwner, publishState]);
@@ -337,8 +392,9 @@ export default function App() {
           setEngineStatus('Stockfish played.');
         }
       });
+      engineRef.current.command('setoption name Skill Level value ' + skillLevel);
       engineRef.current.command(`position fen ${snapshot.fen}`);
-      engineRef.current.command('go depth 12');
+      engineRef.current.command(`go depth ${Math.max(5, Math.round(7 + skillLevel * 0.9))}`);
     } catch (error) {
       setEngineStatus('Could not start Stockfish. Check browser worker/WASM loading.');
       console.error(error);
@@ -364,6 +420,56 @@ export default function App() {
     });
   };
 
+  const analyzePosition = async () => {
+    const fen = snapshot?.fen || new Chess().fen();
+    try {
+      setAnalysis('Starting Stockfish analysis…'); setAnalysisBestMove('');
+      engineRef.current?.stop();
+      if (!engineRef.current) engineRef.current = new StockfishEngine();
+      await engineRef.current.start();
+      let stopListening = () => {};
+      stopListening = engineRef.current.onLine(line => {
+        if (line.info.startsWith('info') && line.info.includes(' score ')) {
+          const score = line.info.match(/score (cp|mate) (-?\d+)/);
+          if (score) {
+            const value = score[1] === 'mate' ? `Mate in ${score[2]}` : `${(Number(score[2]) / 100).toFixed(2)} pawns`;
+            setAnalysis(`Engine evaluation: ${value} · ${line.info.match(/depth (\d+)/)?.[1] || '?'} ply depth`);
+          }
+        }
+        if (line.bestMove) { setAnalysisBestMove(line.bestMove); stopListening(); }
+      });
+      engineRef.current.command(`position fen ${fen}`);
+      engineRef.current.command('go depth 15');
+    } catch { setAnalysis('Stockfish could not start. Check the deployed engine worker and WASM files.'); }
+  };
+
+  useEffect(() => {
+    if (!snapshot?.result || recordedGames.current.has(snapshot.gameId)) return;
+    recordedGames.current.add(snapshot.gameId);
+    const myColor = snapshot.whiteId === me?.id ? 'white' : snapshot.blackId === me?.id ? 'black' : null;
+    const outcome = snapshot.result === '1/2-1/2' ? 'draw' : snapshot.result === '1-0' ? 'white' : 'black';
+    const mine = myColor ? (outcome === 'draw' ? 'draw' : outcome === myColor ? 'win' : 'loss') : 'spectated';
+    if (mine === 'spectated') return;
+    const nextRecord = { ...record, [mine === 'win' ? 'wins' : mine === 'loss' ? 'losses' : 'draws']: record[mine === 'win' ? 'wins' : mine === 'loss' ? 'losses' : 'draws'] + 1,
+      games: [{ id: snapshot.gameId, result: snapshot.result, mode: snapshot.mode, moves: snapshot.san.length, date: new Date().toISOString() }, ...record.games].slice(0, 50) };
+    const delta = mine === 'win' ? 12 : mine === 'loss' ? -12 : 0;
+    const nextRating = Math.max(100, rating + delta);
+    setRecord(nextRecord); setRating(nextRating);
+    localStorage.setItem('f4t-chess-record', JSON.stringify(nextRecord));
+    localStorage.setItem('f4t-chess-rating', String(nextRating));
+  }, [snapshot?.result, snapshot?.gameId]);
+
+  const recognizedOpening = useMemo(() => {
+    const moves = (snapshot?.san || []).slice(0, 6).join(' ');
+    const openings: [string, string][] = [
+      ['e4 e5 Nf3 Nc6 Bb5', 'Ruy López'], ['e4 e5 Nf3 Nc6 Bc4', 'Italian Game'],
+      ['e4 c5', 'Sicilian Defence'], ['d4 d5 c4', "Queen's Gambit"],
+      ['e4 e6', 'French Defence'], ['e4 c6', 'Caro-Kann Defence'],
+      ['d4 Nf6 c4 g6', 'King’s Indian Defence']
+    ];
+    return openings.find(([prefix]) => moves.startsWith(prefix))?.[1] || (moves ? 'Opening not identified yet' : 'Waiting for the first moves');
+  }, [snapshot?.san]);
+
   const currentPlayerName = (id: string) => id === 'STOCKFISH' ? 'Stockfish' : id === me?.id ? 'You' : 'Room player';
   const whiteName = snapshot ? currentPlayerName(snapshot.whiteId) : 'White';
   const blackName = snapshot ? currentPlayerName(snapshot.blackId) : 'Black';
@@ -382,10 +488,11 @@ export default function App() {
           <section className="play-area">
             <div className="game-toolbar">
               <div><span className="eyebrow">ROOM GAME</span><h1>Chess Arena</h1></div>
-              <span className={`status-pill ${snapshot?.result ? 'finished' : ''}`}><i />{snapshot?.result ? 'Game finished' : snapshot ? 'Live game' : 'Waiting room'}</span>
+              <span className={`status-pill ${snapshot?.result ? 'finished' : ''}`}><i />{snapshot?.result ? 'Game finished' : snapshot ? (snapshot.whiteId === me?.id || snapshot.blackId === me?.id ? 'Live game' : 'Spectating') : 'Waiting room'}</span>
             </div>
 
-            <div className="board-column">
+            <nav className="feature-tabs">{(['game','analysis','training','stats'] as const).map(tab => <button key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab === 'game' ? 'Play' : tab === 'analysis' ? 'Analysis' : tab === 'training' ? 'Training' : 'My stats'}</button>)}</nav>
+            {activeTab === 'game' && <><div className="board-column">
               <div className="player-strip">
                 <div className="player-ident"><div className="avatar">♟</div><div><strong>{blackName}</strong><small>{snapshot?.blackId === 'STOCKFISH' ? 'Computer opponent' : 'Black'}</small></div></div>
                 <div className={`clock ${snapshot && gameRef.current.turn() === 'b' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedBlack)}</div>
@@ -398,8 +505,11 @@ export default function App() {
             </div>
             <div className="below-board">
               <span className="turn-label">{snapshot?.status || notice}</span>
-              <button className="subtle-button" onClick={() => setOrientation(o => o === 'white' ? 'black' : 'white')}>⇅ Flip board</button>
-            </div>
+              <div className="board-options"><button className="subtle-button" onClick={() => setOrientation(o => o === 'white' ? 'black' : 'white')}>⇅ Flip board</button><select aria-label="Board theme" value={boardTheme} onChange={e => setBoardTheme(e.target.value as any)}><option value="classic">Classic</option><option value="blue">Ocean</option><option value="mono">Monochrome</option></select><button className="subtle-button" onClick={() => setSoundEnabled(v => !v)}>{soundEnabled ? 'Sound on' : 'Sound off'}</button></div>
+            </div></>}
+            {activeTab === 'analysis' && <section className="feature-panel"><span className="eyebrow">STOCKFISH LAB</span><h2>Position analysis</h2><p>Analyze the current board position with the local Stockfish engine.</p><button className="primary-button" onClick={() => void analyzePosition()}>Analyze position</button><div className="analysis-result">{analysis}</div>{analysisBestMove && <div className="analysis-result"><b>Best move (UCI):</b> {analysisBestMove}</div>}<label className="field-label">AI strength · {skillLevel}/20</label><input type="range" min="0" max="20" value={skillLevel} onChange={e => setSkillLevel(Number(e.target.value))}/><p className="muted">The strength setting is used for new Stockfish turns. Analysis runs locally in your browser.</p></section>}
+            {activeTab === 'training' && <section className="feature-panel"><TrainingPanel /><div className="training-row"><b>Opening detected in current match</b><span>{recognizedOpening}</span></div></section>}
+            {activeTab === 'stats' && <section className="feature-panel"><span className="eyebrow">YOUR PROGRESS</span><h2>Chess statistics</h2><div className="stats-grid"><div><b>{rating}</b><span>Local rating</span></div><div><b>{record.wins}</b><span>Wins</span></div><div><b>{record.losses}</b><span>Losses</span></div><div><b>{record.draws}</b><span>Draws</span></div></div><h3>Recent games</h3>{record.games.length ? record.games.slice(0,8).map((game:any) => <div className="training-row" key={game.id}><b>{game.result}</b><span>{game.mode === 'computer' ? 'vs Stockfish' : 'Room game'} · {game.moves} moves · {new Date(game.date).toLocaleDateString()}</span></div>) : <p className="muted">Completed games will be recorded on this device.</p>}<p className="muted">Statistics and rating are stored locally in this browser, not as a Free4Talk account ranking.</p></section>}
           </section>
 
           <aside className="side-panel">
@@ -441,6 +551,7 @@ export default function App() {
               <div className="panel-heading"><div><span className="eyebrow">GAME RECORD</span><h2>Move history</h2></div><span className="move-count">{snapshot?.san.length || 0} plies</span></div>
               {snapshot?.san.length ? <div className="move-list">{Array.from({ length: Math.ceil(snapshot.san.length / 2) }, (_, i) => <div className="move-row" key={i}><span>{i + 1}.</span><b>{snapshot.san[i * 2]}</b><b>{snapshot.san[i * 2 + 1] || '…'}</b></div>)}</div> : <p className="muted empty-moves">Moves will appear here once the game begins.</p>}
               {snapshot?.pgn && <button className="text-button" onClick={() => navigator.clipboard.writeText(snapshot.pgn)}>Copy PGN ↗</button>}
+              {snapshot?.san.length ? <p className="muted tiny">Opening: {recognizedOpening}</p> : null}
             </section>
 
             <section className="panel-card room-card">

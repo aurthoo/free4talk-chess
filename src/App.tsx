@@ -253,6 +253,16 @@ export default function App() {
   startGameRef.current = startGame;
   handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
 
+  const exportPgn = () => {
+    const pgn = snapshotRef.current?.pgn;
+    if (!pgn) return;
+    const blob = new Blob([pgn + '\n'], { type: 'application/x-chess-pgn;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = `free4talk-chess-${snapshotRef.current?.gameId || 'game'}.pgn`;
+    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+  };
+
   const sendChat = () => {
     const text = chatDraft.trim().slice(0, 300);
     if (!text || !me || !ready) return;
@@ -551,7 +561,7 @@ export default function App() {
                 {mode === 'room' ? (
                   <div className="participant-picker">
                     <label className="field-label">Available app participants</label>
-                    {roomGuests.length ? roomGuests.map(p => <button className="participant-option" key={p.id} disabled={!isOwner || !ready} onClick={() => startGame(p.id)}><span className="avatar small">♟</span><span>Guest participant</span><b>Play →</b></button>) : <p className="muted">Ask your opponent to open Free4Talk Chess. They will appear here after connecting.</p>}
+                    {roomGuests.length ? roomGuests.map(p => <button className="participant-option" key={p.id} disabled={!isOwner || !ready} onClick={() => startGame(p.id)}><span className="avatar small">♟</span><span>{p.id === me?.id ? 'You' : 'Room participant'}</span><b>Challenge →</b></button>) : <p className="muted">Ask your opponent to open Free4Talk Chess. They will appear here after connecting.</p>}
                     {!isOwner && <p className="muted">The OWNER starts room matches.</p>}
                   </div>
                 ) : <button className="primary-button" disabled={!isOwner || !ready} onClick={() => startGame()}>Start vs Stockfish <span>→</span></button>}
@@ -574,7 +584,7 @@ export default function App() {
             <section className="panel-card moves-card">
               <div className="panel-heading"><div><span className="eyebrow">GAME RECORD</span><h2>Move history</h2></div><span className="move-count">{snapshot?.san.length || 0} plies</span></div>
               {snapshot?.san.length ? <div className="move-list">{Array.from({ length: Math.ceil(snapshot.san.length / 2) }, (_, i) => <div className="move-row" key={i}><span>{i + 1}.</span><b>{snapshot.san[i * 2]}</b><b>{snapshot.san[i * 2 + 1] || '…'}</b></div>)}</div> : <p className="muted empty-moves">Moves will appear here once the game begins.</p>}
-              {snapshot?.pgn && <button className="text-button" onClick={() => navigator.clipboard.writeText(snapshot.pgn)}>Copy PGN ↗</button>}
+              {snapshot?.pgn && <div className="pgn-actions"><button className="text-button" onClick={() => navigator.clipboard.writeText(snapshot.pgn)}>Copy PGN ↗</button><button className="text-button" onClick={exportPgn}>Download PGN ↓</button></div>}
               {snapshot?.san.length ? <p className="muted tiny">Opening: {recognizedOpening}</p> : null}
             </section>
 
@@ -599,7 +609,7 @@ export default function App() {
       )}
 
       {pendingPromotion && <div className="modal-backdrop"><div className="promotion-modal"><h3>Promote pawn</h3><p>Choose a piece for your pawn.</p><div className="promotion-options">{['q','r','b','n'].map((p, i) => <button key={p} onClick={() => choosePromotion(p)}>{['♛','♜','♝','♞'][i]}<small>{['Queen','Rook','Bishop','Knight'][i]}</small></button>)}</div></div></div>}
-      <footer>Free4Talk Chess <span>·</span> Free community app</footer>
+      <footer>Free4Talk Chess <span>·</span> Legal moves · Live clocks · Stockfish · PGN export</footer>
     </main>
   );
 }

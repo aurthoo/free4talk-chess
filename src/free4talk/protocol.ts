@@ -9,12 +9,14 @@ export class Free4TalkBridge {
   private listener: (event: MessageEvent) => void;
   private callbacks = new Set<Listener>();
   private readySent = false;
+  private hostReady = false;
 
   constructor() {
     this.listener = (event: MessageEvent) => {
       if (event.source !== window.parent || event.origin !== PARENT_ORIGIN) return;
       const message = event.data;
       if (!message || typeof message !== 'object' || typeof message.cmd !== 'string') return;
+      if (message.cmd === 'READY') this.hostReady = true;
       this.callbacks.forEach(callback => callback(message));
     };
     window.addEventListener('message', this.listener);
@@ -24,6 +26,8 @@ export class Free4TalkBridge {
     this.callbacks.add(callback);
     return () => this.callbacks.delete(callback);
   }
+
+  get isHostReady() { return this.hostReady; }
 
   ready() {
     if (this.readySent) return;

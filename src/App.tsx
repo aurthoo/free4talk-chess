@@ -8,6 +8,7 @@ import { StockfishEngine } from './chess/engine';
 import TrainingPanel from './features/TrainingPanel';
 
 type GameMode = 'room' | 'computer';
+type ChatEntry = { id: string; from: string; text: string; at: number };
 type GameSnapshot = {
   version: 1;
   gameId: string;
@@ -35,7 +36,8 @@ type AppMessage =
   | { app: 'F4T_CHESS'; type: 'MOVE_REQUEST'; gameId: string; from: string; to: string; promotion?: string; requestId: string }
   | { app: 'F4T_CHESS'; type: 'ACTION'; gameId: string; action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH' }
   | { app: 'F4T_CHESS'; type: 'STATE'; snapshot: GameSnapshot }
-  | { app: 'F4T_CHESS'; type: 'NOTICE'; text: string };
+  | { app: 'F4T_CHESS'; type: 'NOTICE'; text: string; offerer?: string }
+  | { app: 'F4T_CHESS'; type: 'CHAT'; text: string; messageId: string; at: number };
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const isAppMessage = (value: any): value is AppMessage =>
@@ -96,10 +98,13 @@ export default function App() {
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
   const [engineStatus, setEngineStatus] = useState('Stockfish ready when requested');
   const [drawOffer, setDrawOffer] = useState(false);
+  const [drawOfferFrom, setDrawOfferFrom] = useState<string | null>(null);
   const drawOfferRef = useRef(false);
   const [tick, setTick] = useState(Date.now());
   const [boardTheme, setBoardTheme] = useState<'classic' | 'blue' | 'mono'>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [chat, setChat] = useState<ChatEntry[]>([]);
+  const [chatDraft, setChatDraft] = useState('');
   const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
   const [analysis, setAnalysis] = useState('Run analysis to evaluate the current position.');
   const [analysisBestMove, setAnalysisBestMove] = useState('');
@@ -141,6 +146,7 @@ export default function App() {
       setPendingPromotion(null);
       drawOfferRef.current = false;
       setDrawOffer(false);
+      setDrawOfferFrom(null);
       setNotice(next.result || next.status);
     } catch { /* Ignore malformed/untrusted remote state. */ }
   }, []);
@@ -182,9 +188,9 @@ export default function App() {
       turnStartedAt: Date.now(), updatedAt: Date.now()
     };
     publishState(next);
-    playMoveSound(soundEnabled, move.captured ? 'capture' : chess.isCheck() ? 'check' : 'move');
+    playMoveSound(soundEnabled && displayMode !== 'MINIMIZED', move.captured ? 'capture' : chess.isCheck() ? 'check' : 'move');
     setNotice(`${move.san} played`);
-  }, [isOwner, publishState, soundEnabled]);
+  }, [isOwner, publishState, soundEnabled, displayMode]);
 
   const legalDests = useMemo(() => {
     const chess = gameRef.current;
@@ -235,7 +241,7 @@ export default function App() {
   };
 
   const startGame = useCallback((opponentId?: string) => {
-    if (!isOwner || !me) return;
+    if (!ready || !isOwner || !me) return;
     const blackId = mode === 'computer' ? 'STOCKFISH' : opponentId;
     if (!blackId) { setNotice('Ask another participant to open Free4Talk Chess first.'); return; }
     if (mode === 'room' && !participantsRef.current.some(p => p.id === blackId && p.role === 'GUEST')) { setNotice('That opponent is no longer available. Choose someone currently in the app.'); return; }
@@ -243,9 +249,19 @@ export default function App() {
     gameRef.current = new Chess();
     publishState(next);
     setNotice(mode === 'computer' ? 'Game started against Stockfish.' : 'Game started. You are White.');
-  }, [isOwner, me, mode, clockMinutes, publishState]);
+  }, [ready, isOwner, me, mode, clockMinutes, publishState]);
   startGameRef.current = startGame;
   handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
+
+  const sendChat = () => {
+    const text = chatDraft.trim().slice(0, 300);
+    if (!text || !me || !ready) return;
+    const messageId = crypto.randomUUID();
+    const entry: ChatEntry = { id: messageId, from: me.id, text, at: Date.now() };
+    setChat(current => [...current, entry].slice(-100));
+    broadcast({ app: 'F4T_CHESS', type: 'CHAT', text, messageId, at: entry.at });
+    setChatDraft('');
+  };
 
   const sendAction = (action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH') => {
     if (!snapshotRef.current) return;
@@ -255,10 +271,11 @@ export default function App() {
         const whiteResigns = s.whiteId === me?.id;
         publishState({ ...s, result: whiteResigns ? '0-1' : '1-0', status: whiteResigns ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
       } else if (action === 'DRAW_OFFER') {
-        drawOfferRef.current = true; setDrawOffer(true);
-        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.' });
+        drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(me?.id || null);
+        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: me?.id });
         setNotice('Draw offer sent.');
       } else if (action === 'DRAW_ACCEPT') {
+        if (!drawOfferRef.current || drawOfferFrom === me?.id) return;
         handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
       } else if (action === 'REMATCH') startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
     } else {
@@ -316,15 +333,22 @@ export default function App() {
         } else if (data.type === 'ACTION' && meRef.current?.role === 'OWNER' && snapshotRef.current && data.gameId === snapshotRef.current.gameId) {
           const s = snapshotRef.current;
           if (sender !== s.whiteId && sender !== s.blackId) return;
+          if (s.result) return;
           if (data.action === 'RESIGN') {
             handlersRef.current.publishState({ ...s, result: sender === s.whiteId ? '0-1' : '1-0', status: sender === s.whiteId ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
           } else if (data.action === 'DRAW_OFFER') {
-            drawOfferRef.current = true; setDrawOffer(true);
-            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.' });
-          } else if (data.action === 'DRAW_ACCEPT' && drawOfferRef.current) {
+            drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(sender);
+            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: sender });
+          } else if (data.action === 'DRAW_ACCEPT' && drawOfferRef.current && drawOfferFrom !== sender) {
             handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
           } else if (data.action === 'REMATCH') startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
-        } else if (data.type === 'NOTICE') { drawOfferRef.current = true; setDrawOffer(true); setNotice(data.text); }
+        } else if (data.type === 'NOTICE') { drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(typeof data.offerer === 'string' ? data.offerer : sender); setNotice(data.text); }
+        else if (data.type === 'CHAT' && typeof data.text === 'string' && typeof data.messageId === 'string') {
+          if (!participantsRef.current.some(p => p.id === sender)) return;
+          setChat(current => current.some(item => item.id === data.messageId) ? current : [...current, {
+            id: data.messageId, from: sender, text: data.text.slice(0, 300), at: Number(data.at) || Date.now()
+          }].slice(-100));
+        }
       }
     });
     bridge.ready();
@@ -527,16 +551,16 @@ export default function App() {
                 {mode === 'room' ? (
                   <div className="participant-picker">
                     <label className="field-label">Available app participants</label>
-                    {roomGuests.length ? roomGuests.map(p => <button className="participant-option" key={p.id} disabled={!isOwner} onClick={() => startGame(p.id)}><span className="avatar small">♟</span><span>Guest participant</span><b>Play →</b></button>) : <p className="muted">Ask your opponent to open Free4Talk Chess. They will appear here after connecting.</p>}
+                    {roomGuests.length ? roomGuests.map(p => <button className="participant-option" key={p.id} disabled={!isOwner || !ready} onClick={() => startGame(p.id)}><span className="avatar small">♟</span><span>Guest participant</span><b>Play →</b></button>) : <p className="muted">Ask your opponent to open Free4Talk Chess. They will appear here after connecting.</p>}
                     {!isOwner && <p className="muted">The OWNER starts room matches.</p>}
                   </div>
-                ) : <button className="primary-button" disabled={!isOwner} onClick={() => startGame()}>Start vs Stockfish <span>→</span></button>}
+                ) : <button className="primary-button" disabled={!isOwner || !ready} onClick={() => startGame()}>Start vs Stockfish <span>→</span></button>}
                 {!isOwner && <p className="muted">Only the session OWNER can start a match.</p>}
               </section>
             ) : (
               <section className="panel-card">
                 <div className="panel-heading"><div><span className="eyebrow">MATCH CONTROLS</span><h2>Game actions</h2></div><span className="live-dot" /></div>
-                {drawOffer && <button className="primary-button accept-draw" onClick={() => sendAction('DRAW_ACCEPT')}>Accept draw offer</button>}
+                {drawOffer && drawOfferFrom !== me?.id && <button className="primary-button accept-draw" onClick={() => sendAction('DRAW_ACCEPT')}>Accept draw offer</button>}
                 <div className="action-grid">
                   <button onClick={() => sendAction('DRAW_OFFER')}>Offer draw</button>
                   <button onClick={() => sendAction('RESIGN')}>Resign</button>
@@ -558,6 +582,17 @@ export default function App() {
               <div className="panel-heading"><div><span className="eyebrow">FREE4TALK SESSION</span><h2>Players in app</h2></div><span className="move-count">{participants.length}</span></div>
               {participants.map(p => <div className="room-player" key={p.id}><iframe title="Participant name" src={participantName(p.id)} /><span className={p.role === 'OWNER' ? 'role-owner' : ''}>{p.role}</span></div>)}
               <p className="muted tiny">{notice}</p>
+            </section>
+            <section className="panel-card chat-card">
+              <div className="panel-heading"><div><span className="eyebrow">ROOM CHAT</span><h2>Chess table</h2></div><span className="move-count">{chat.length}</span></div>
+              <div className="chat-messages" aria-live="polite">
+                {chat.length ? chat.slice(-30).map(item => <div className="chat-message" key={item.id}><b>{item.from === me?.id ? 'You' : item.from === participants.find(p => p.role === 'OWNER')?.id ? 'Host' : 'Player'}</b><span>{item.text}</span></div>) : <p className="muted">Say hello to the players in this app session.</p>}
+              </div>
+              <form className="chat-compose" onSubmit={event => { event.preventDefault(); sendChat(); }}>
+                <input value={chatDraft} onChange={event => setChatDraft(event.target.value)} maxLength={300} placeholder="Message the room…" disabled={!ready}/>
+                <button type="submit" disabled={!ready || !chatDraft.trim()}>Send</button>
+              </form>
+              <p className="muted tiny">Messages use Free4Talk TCP and are visible to participants who have opened this app.</p>
             </section>
           </aside>
         </div>

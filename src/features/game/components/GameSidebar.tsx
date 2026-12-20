@@ -4,21 +4,6 @@ import { getParticipantNameUrl } from '../../../free4talk/participantName';
 
 type GameAction = 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH';
 
-interface GameHistoryItem {
-  id: string;
-  result: string;
-  mode: string;
-  moves: number;
-  date: string;
-}
-
-interface GameStats {
-  wins: number;
-  losses: number;
-  draws: number;
-  games: GameHistoryItem[];
-}
-
 interface GameSidebarProps {
   snapshot: GameSnapshot | null;
   mode: GameMode;
@@ -34,8 +19,6 @@ interface GameSidebarProps {
   engineStatus: string;
   chat: ChatEntry[];
   chatDraft: string;
-  rating: number;
-  record: GameStats;
   recognizedOpening: string;
   onModeChange: (mode: GameMode) => void;
   onClockMinutesChange: (minutes: number) => void;
@@ -63,8 +46,6 @@ export default function GameSidebar({
   engineStatus,
   chat,
   chatDraft,
-  rating,
-  record,
   recognizedOpening,
   onModeChange,
   onClockMinutesChange,
@@ -139,13 +120,6 @@ export default function GameSidebar({
         <p className="muted tiny">Messages use Free4Talk TCP and are visible to participants who have opened this app.</p>
       </section>
 
-      <section className="panel-card stats-card">
-        <div className="panel-heading"><div><span className="eyebrow">YOUR PROGRESS</span><h2>Chess statistics</h2></div></div>
-        <div className="stats-grid"><div><b>{rating}</b><span>Local rating</span></div><div><b>{record.wins}</b><span>Wins</span></div><div><b>{record.losses}</b><span>Losses</span></div><div><b>{record.draws}</b><span>Draws</span></div></div>
-        <h3>Recent games</h3>
-        {record.games.length ? record.games.slice(0, 8).map(game => <div className="training-row" key={game.id}><b>{game.result}</b><span>{game.mode === 'computer' ? 'vs Stockfish' : 'Room game'} · {game.moves} moves · {new Date(game.date).toLocaleDateString()}</span></div>) : <p className="muted">Completed games will be recorded on this device.</p>}
-        <p className="muted">Statistics and rating are stored locally in this browser, not as a Free4Talk account ranking.</p>
-      </section>
     </aside>
   );
 }

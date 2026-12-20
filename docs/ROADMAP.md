@@ -14,6 +14,10 @@ Priorities are ordered by correctness and multiplayer reliability, not by visual
 - Add owner-disconnect handling and explicit session restart/recovery UX consistent with Free4Talk's no-auto-owner-transfer behavior.
 - Add deterministic integration tests for two peers, late join, duplicate messages, stale snapshots and malformed payloads.
 
+## Architecture refactoring progress
+
+**Completed in develop:** Extracted Chessground rendering/presentation, the game sidebar, Stockfish lifecycle, game clock, local statistics, room chat, snapshot/audio/name utilities, the Free4Talk bridge lifecycle plus inbound host/peer message routing, and OWNER-aware start/undo/resign/draw/rematch actions into focused components, hooks and modules. `App.tsx` now delegates host integration through `useFree4TalkSession`; keep reducing it by extracting game actions/state orchestration and feature-tab presentation without changing OWNER authority or the documented host protocol.
+
 ## P1 — Core chess experience
 
 - Improve responsive layout, keyboard accessibility, focus states, reduced-motion support and touch hit targets.

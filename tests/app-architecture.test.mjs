@@ -10,6 +10,9 @@ const stockfishHook = await readFile(new URL('../src/features/game/hooks/useStoc
 const clockHook = await readFile(new URL('../src/features/game/hooks/useGameClock.ts', import.meta.url), 'utf8');
 const statsHook = await readFile(new URL('../src/features/game/hooks/useLocalGameStats.ts', import.meta.url), 'utf8');
 const chatHook = await readFile(new URL('../src/features/chat/hooks/useRoomChat.ts', import.meta.url), 'utf8');
+const actionsHook = await readFile(new URL('../src/features/game/hooks/useGameActions.ts', import.meta.url), 'utf8');
+const sessionHook = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
+const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
 
 test('application delegates Chessground rendering to the game feature', () => {
   assert.match(app, /from '\.\/features\/game\/components\/GameBoardPanel'/);
@@ -59,4 +62,31 @@ test('game sidebar owns setup, move history and chat presentation', () => {
   assert.match(sidebar, /ROOM CHAT/);
   assert.match(sidebar, /onStartGame/);
   assert.match(sidebar, /onSendChat/);
+});
+
+test('application delegates Free4Talk host lifecycle and inbound routing to the session hook', () => {
+  assert.match(app, /useFree4TalkSession/);
+  assert.doesNotMatch(app, /new Free4TalkBridge/);
+  assert.doesNotMatch(app, /bridge\.subscribe/);
+  assert.doesNotMatch(app, /isAppMessage\(/);
+  assert.match(sessionHook, /bridge\.ready\(\)/);
+  assert.match(sessionHook, /authorizeMoveRequest/);
+  assert.match(sessionHook, /authorizeGameAction/);
+  assert.match(sessionHook, /decideIncomingSnapshot/);
+  assert.match(sessionHook, /CHAT_HISTORY/);
+  assert.match(bridge, /event\.source !== window\.parent/);
+  assert.match(bridge, /event\.origin !== PARENT_ORIGIN/);
+});
+
+
+test('application delegates game lifecycle actions to an OWNER-aware feature hook', () => {
+  assert.match(app, /useGameActions/);
+  assert.doesNotMatch(app, /const sendAction =/);
+  assert.doesNotMatch(app, /const undo =/);
+  assert.doesNotMatch(app, /const startGame = useCallback/);
+  assert.match(actionsHook, /resignGame/);
+  assert.match(actionsHook, /authorize|isOwner/);
+  assert.match(actionsHook, /sendToOwner/);
+  assert.match(actionsHook, /canRequestRematch/);
+  assert.match(actionsHook, /publishState/);
 });

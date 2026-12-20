@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type Move } from 'chess.js';
 import { START_FEN } from './chess/constants';
-import { createGameSnapshot } from './chess/snapshot';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
-import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
-import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
-import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY } from './free4talk/session';
+import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import GameSidebar from './features/game/components/GameSidebar';
@@ -14,7 +11,9 @@ import { useStockfish } from './features/game/hooks/useStockfish';
 import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { useRoomChat } from './features/chat/hooks/useRoomChat';
 import { useGameClock } from './features/game/hooks/useGameClock';
-import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
+import { useFree4TalkSession } from './free4talk/useFree4TalkSession';
+import { useGameActions } from './features/game/hooks/useGameActions';
+import { isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
 
 
 export default function App() {
@@ -218,198 +217,40 @@ export default function App() {
     });
   };
 
-  const startGame = useCallback((opponentId?: string) => {
-    if (!ready || !isOwner || !me) return;
-    const blackId = mode === 'computer' ? 'STOCKFISH' : opponentId;
-    if (!blackId) { setNotice('Ask another participant to open Free4Talk Chess first.'); return; }
-    if (mode === 'room' && !participantsRef.current.some(p => p.id === blackId && p.role === 'GUEST')) { setNotice('That opponent is no longer available. Choose someone currently in the app.'); return; }
-    const next = createGameSnapshot(mode, me.id, blackId, clockMinutes * 60);
-    gameRef.current = new Chess();
-    publishState(next);
-    setNotice(mode === 'computer' ? 'Game started against Stockfish.' : 'Game started. You are White.');
-  }, [ready, isOwner, me, mode, clockMinutes, publishState]);
+  const { startGame, sendAction, undo, exportPgn } = useGameActions({
+    snapshotRef, gameRef, participantsRef, drawOfferRef, drawOfferFromRef, handlersRef,
+    me, isOwner, ready, mode, clockMinutes, publishState, sendToOwner, setNotice, setDrawOffer, setDrawOfferFrom,
+  });
+
   useEffect(() => {
     startGameRef.current = startGame;
     handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
   }, [startGame, installSnapshot, publishState, updateAfterMove, broadcast]);
 
-  const exportPgn = () => {
-    const pgn = snapshotRef.current?.pgn;
-    if (!pgn) return;
-    const blob = new Blob([pgn + '\n'], { type: 'application/x-chess-pgn;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url; anchor.download = `free4talk-chess-${snapshotRef.current?.gameId || 'game'}.pgn`;
-    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
-  };
 
-
-  const sendAction = (action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH') => {
-    if (!snapshotRef.current) return;
-    if (!ready || !ownerAvailable) { setNotice('The session OWNER is unavailable. This action has not been sent.'); return; }
-    if (isOwner) {
-      const s = snapshotRef.current;
-      if (action === 'RESIGN') {
-        const next = resignGame(s, me?.id || '', Date.now());
-        if (next) publishState(next);
-      } else if (action === 'DRAW_OFFER') {
-        const offerer = offerDraw(s, me?.id || '', drawOfferFromRef.current);
-        if (!offerer) return;
-        drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
-        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: s.gameId, revision: s.revision || 0, text: 'Your opponent offers a draw.', offerer });
-        setNotice('Draw offer sent.');
-      } else if (action === 'DRAW_ACCEPT') {
-        const next = acceptDraw(s, me?.id || '', drawOfferFromRef.current, Date.now());
-        if (next) handlersRef.current.publishState(next);
-      } else if (action === 'REMATCH' && canRequestRematch(s, me?.id || '')) {
-        startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
-      }
-    } else {
-      sendToOwner({
-        app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId,
-        revision: snapshotRef.current.revision || 0, requestId: crypto.randomUUID(), action
-      });
-    }
-  };
-
-  useEffect(() => {
-    const bridge = new Free4TalkBridge();
-    bridgeRef.current = bridge;
-    const unsubscribe = bridge.subscribe(message => {
-      if (message.cmd === 'ME' && message.data && typeof message.data.id === 'string' && (message.data.role === 'OWNER' || message.data.role === 'GUEST')) {
-        const info = { id: message.data.id, role: message.data.role as Role };
-        meRef.current = info; setMe(info);
-      } else if (message.cmd === 'PARTICIPANT_LIST' && Array.isArray(message.data)) {
-        const list = message.data.filter((p: any) => p && typeof p.id === 'string' && (p.role === 'OWNER' || p.role === 'GUEST')) as Participant[];
-        participantsRef.current = list; setParticipants(list);
-        if (meRef.current?.role === 'OWNER') {
-          const ids = list.filter(p => p.id !== meRef.current?.id).map(p => p.id);
-          if (ids.length && snapshotRef.current) bridge.send(ids, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
-          if (ids.length) bridge.send(ids, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
-        } else if (meRef.current?.role === 'GUEST') {
-          const owner = list.find(p => p.role === 'OWNER');
-          if (owner) bridge.send(owner.id, { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 }, 'TCP');
-          else setNotice('The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.');
-        }
-      } else if (message.cmd === 'DISPLAY_MODE') {
-        const mode = message.data === 'MINIMIZED' ? 'MINIMIZED' : 'NORMAL';
-        setDisplayMode(mode);
-      } else if (message.cmd === 'READY') {
-        setReady(true);
-        setNotice('Connected to Free4Talk. Waiting for a game.');
-        bridge.send(participantsRef.current.filter(p => p.id !== meRef.current?.id).map(p => p.id), { app: 'F4T_CHESS', type: 'HELLO', version: 1 }, 'TCP');
-      } else if (message.cmd === 'MESSAGE' && isAppMessage(message.data)) {
-        const data = message.data;
-        const sender = String(message.from || '');
-        if (!sender || sender === meRef.current?.id) return;
-        if (data.type === 'HELLO' || data.type === 'SYNC_REQUEST') {
-          if (meRef.current?.role === 'OWNER') {
-            if (snapshotRef.current) bridge.send(sender, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
-            bridge.send(sender, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
-          }
-        } else if (data.type === 'START' || data.type === 'STATE') {
-          // Only the current Free4Talk OWNER may publish authoritative state.
-          if (participantsRef.current.find(p => p.id === sender)?.role === 'OWNER') {
-            const current = snapshotRef.current;
-            const decision = decideIncomingSnapshot({
-              senderIsOwner: true,
-              current,
-              incoming: data.snapshot,
-            });
-            if (decision.accepted) handlersRef.current.installSnapshot(data.snapshot);
-          }
-        } else if (data.type === 'MOVE_REQUEST' && meRef.current?.role === 'OWNER') {
-          if (!snapshotRef.current) return;
-          const s = snapshotRef.current;
-          const expectedPlayer = gameRef.current.turn() === 'w' ? s.whiteId : s.blackId;
-          const decision = authorizeMoveRequest({
-            request: data,
-            senderId: sender,
-            expectedPlayerId: expectedPlayer,
-            gameId: s.gameId,
-            revision: s.revision || 0,
-            gameFinished: !!s.result,
-            processedRequestIds: processedRequests.current
-          });
-          if (!decision.accepted) {
-            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
-              requestId: data.requestId, reason: decision.reason, revision: s.revision || 0 }, 'TCP');
-            return;
-          }
-          const before = gameRef.current.history().length;
-          try {
-            const move = gameRef.current.move({ from: data.from, to: data.to, ...(data.promotion ? { promotion: data.promotion } : {}) });
-            if (move && gameRef.current.history().length === before + 1) handlersRef.current.updateAfterMove(move);
-            else bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
-              requestId: data.requestId, reason: 'illegal-move', revision: s.revision || 0 }, 'TCP');
-          } catch {
-            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
-              requestId: data.requestId, reason: 'illegal-move', revision: s.revision || 0 }, 'TCP');
-          }
-        } else if (data.type === 'ACTION' && meRef.current?.role === 'OWNER' && snapshotRef.current) {
-          const s = snapshotRef.current;
-          const decision = authorizeGameAction({
-            request: data, senderId: sender, whiteId: s.whiteId, blackId: s.blackId,
-            gameId: s.gameId, revision: s.revision || 0, gameFinished: !!s.result,
-            drawOfferFrom: drawOfferFromRef.current, processedRequestIds: processedActions.current
-          });
-          if (!decision.accepted) {
-            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
-              requestId: data.requestId, reason: decision.reason, revision: s.revision || 0 }, 'TCP');
-            return;
-          }
-          if (data.action === 'RESIGN') {
-            const next = resignGame(s, sender, Date.now());
-            if (next) handlersRef.current.publishState(next);
-          } else if (data.action === 'DRAW_OFFER') {
-            const offerer = offerDraw(s, sender, drawOfferFromRef.current);
-            if (!offerer) return;
-            drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
-            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: s.gameId, revision: s.revision || 0, text: 'Your opponent offers a draw.', offerer });
-          } else if (data.action === 'DRAW_ACCEPT') {
-            const next = acceptDraw(s, sender, drawOfferFromRef.current, Date.now());
-            if (next) handlersRef.current.publishState(next);
-          } else if (data.action === 'REMATCH' && canRequestRematch(s, sender)) {
-            startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
-          }
-        } else if (data.type === 'REJECT') {
-          const current = snapshotRef.current;
-          if (participantsRef.current.find(p => p.id === sender)?.role !== 'OWNER' || !current || data.gameId !== current.gameId) return;
-          setNotice(`Request rejected: ${data.reason.replaceAll('-', ' ')}. Please sync and try again.`);
-        } else if (data.type === 'NOTICE') {
-          const current = snapshotRef.current;
-          const senderRole = participantsRef.current.find(p => p.id === sender)?.role;
-          const validOfferer = !!current && (data.offerer === current.whiteId || data.offerer === current.blackId);
-          if (senderRole !== 'OWNER' || !current || data.gameId !== current.gameId ||
-              data.revision !== (current.revision || 0) || !validOfferer) return;
-          drawOfferRef.current = true; drawOfferFromRef.current = data.offerer;
-          setDrawOffer(true); setDrawOfferFrom(data.offerer); setNotice(data.text);
-        }
-        else if (data.type === 'CHAT') {
-          if (!participantsRef.current.some(p => p.id === sender)) return;
-          mergeIncomingChat({ id: data.messageId, from: sender, text: data.text, at: data.at });
-        } else if (data.type === 'CHAT_HISTORY') {
-          if (participantsRef.current.find(p => p.id === sender)?.role !== 'OWNER') return;
-          mergeChatHistory(data.entries);
-        }
-      }
-    });
-    bridge.ready();
-    return () => { unsubscribe(); bridge.destroy(); };
-  }, [chatRef, mergeChatHistory, mergeIncomingChat]);
-
-
-  const undo = () => {
-    if (!isOwner || !snapshot || snapshot.result) return;
-    gameRef.current.undo();
-    const chess = gameRef.current;
-    publishState({
-      ...snapshot, fen: chess.fen(), pgn: chess.pgn(), san: chess.history(),
-      status: `${chess.turn() === 'w' ? 'White' : 'Black'} to move`,
-      turnStartedAt: Date.now(), updatedAt: Date.now()
-    });
-  };
-
+  useFree4TalkSession({
+    bridgeRef,
+    meRef,
+    participantsRef,
+    snapshotRef,
+    gameRef,
+    chatRef,
+    processedRequests,
+    processedActions,
+    drawOfferRef,
+    drawOfferFromRef,
+    handlersRef,
+    startGameRef,
+    mergeIncomingChat,
+    mergeChatHistory,
+    setMe,
+    setParticipants,
+    setDisplayMode,
+    setReady,
+    setNotice,
+    setDrawOffer,
+    setDrawOfferFrom,
+  });
 
 
   const recognizedOpening = useMemo(() => {

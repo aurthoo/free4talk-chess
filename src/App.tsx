@@ -3,7 +3,6 @@ import { Chess, type Square, type Move } from 'chess.js';
 import { START_FEN } from './chess/constants';
 import { createGameSnapshot } from './chess/snapshot';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
-import { getParticipantNameUrl } from './free4talk/participantName';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
 import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY } from './free4talk/session';
@@ -50,7 +49,6 @@ export default function App() {
 
   const isOwner = me?.role === 'OWNER';
   const ownerAvailable = isSessionOwnerAvailable(me?.role || null, participants);
-  const roomGuests = participants.filter(p => p.role === 'GUEST');
   const localColor = snapshot && me
     ? getAssignedPlayerColor(snapshot.whiteId, snapshot.blackId, me.id)
     : null;

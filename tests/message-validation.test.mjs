@@ -19,6 +19,11 @@ test('validates message variants and rejects unknown message types', () => {
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'STATE', snapshot }), true);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: 'g', from: 'e2', to: 'e4', requestId: 'r1', revision: 0 }), true);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: 'g', from: 'e2', to: 'e4', promotion: 'king', requestId: 'r1', revision: 0 }), false);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'NOTICE', gameId: 'g', revision: 0, text: 'Your opponent offers a draw.', offerer: 'guest' }), true);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'NOTICE', revision: 0, text: 'Draw offer', offerer: 'guest' }), false);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'NOTICE', gameId: 'g', text: 'Draw offer', offerer: 'guest' }), false);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'NOTICE', gameId: 'g', revision: -1, text: 'Draw offer', offerer: 'guest' }), false);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'NOTICE', gameId: 'g', revision: 0, text: 'Draw offer' }), false);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'ACTION', gameId: 'g', revision: 0, requestId: 'a1', action: 'RESIGN' }), true);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'ACTION', gameId: 'g', action: 'RESIGN' }), false);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'UNRECOGNIZED' }), false);

@@ -27,8 +27,14 @@ export function handleHostMessage(context: RouterContext, message: { cmd: string
         bridge.send(recipients, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
     } else if (meRef.current?.role === 'GUEST') {
       const owner = list.find(p => p.role === 'OWNER');
-      if (owner) bridge.send(owner.id, { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 }, 'TCP');
-      else context.setNotice('The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.');
+      if (owner) {
+        context.setNotice(snapshotRef.current
+          ? 'The session OWNER is back. Synchronizing the latest game…'
+          : 'The session OWNER is back. Waiting for a game update…');
+        bridge.send(owner.id, { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 }, 'TCP');
+      } else {
+        context.setNotice('The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.');
+      }
     }
   } else if (message.cmd === 'DISPLAY_MODE') {
     context.setDisplayMode(message.data === 'MINIMIZED' ? 'MINIMIZED' : 'NORMAL');

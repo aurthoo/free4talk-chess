@@ -19,7 +19,7 @@ const isParticipant = (value: unknown): value is Participant =>
   isRecord(value) && typeof value.id === 'string' &&
   (value.role === 'OWNER' || value.role === 'GUEST');
 
-interface UseFree4TalkSessionOptions {
+export interface UseFree4TalkSessionOptions {
   bridgeRef: MutableRefObject<Free4TalkBridge | null>;
   meRef: MutableRefObject<Identity | null>;
   participantsRef: MutableRefObject<Participant[]>;
@@ -41,6 +41,7 @@ interface UseFree4TalkSessionOptions {
   setNotice: (notice: string) => void;
   setDrawOffer: (offered: boolean) => void;
   setDrawOfferFrom: (id: string | null) => void;
+}
 
 export function createFree4TalkMessageHandler(options: UseFree4TalkSessionOptions, bridge: Free4TalkBridge) {
   const { bridgeRef, meRef, participantsRef, snapshotRef, gameRef, chatRef, processedRequests, processedActions, drawOfferRef, drawOfferFromRef, handlersRef, startGameRef, mergeIncomingChat, mergeChatHistory, setMe, setParticipants, setDisplayMode, setReady, setNotice, setDrawOffer, setDrawOfferFrom, } = options;

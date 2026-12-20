@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Added an optional `hasActiveGame` field to OWNER chat-history sync responses. Guests now distinguish a restored game from an OWNER restart with no in-memory snapshot, receive a clear recovery notice, and retain their last-known board without treating it as authoritative. Added recovery and architecture regression coverage.
+
 - Improved guest recovery feedback when the original OWNER returns: the unavailable notice now transitions to an explicit synchronization state before requesting the latest authoritative snapshot. Extracted pure recovery policies and added tests for OWNER absence/return, participant-authorized state responses, bounded chat-history recovery, and stale/non-OWNER snapshot rejection.
 
 - Made the Free4Talk bridge accept an injectable host-window boundary while preserving the browser `window` default. Added behavioral fake-host tests against the production bridge for listener-before-READY ordering, one-time handshake, strict parent source/origin filtering, malformed events, host initialization order, TCP/UDP envelopes and cleanup.

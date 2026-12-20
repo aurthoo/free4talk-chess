@@ -17,7 +17,8 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/features/game/hooks/useStockfish.ts` | Owns Stockfish worker lifecycle, computer move requests and local position analysis. |
 | `src/features/game/hooks/useGameClock.ts` | Owns the display tick and OWNER-authoritative flag fall calculation. |
 | `src/features/game/hooks/useLocalGameStats.ts` | Owns device-local rating/history persistence and completed-game recording. |
-| `src/features/game/hooks/useGameSession.ts` | Owns validated snapshot installation, revisioned OWNER state publication, move commits, clock settlement and move-result transitions. |\n| `src/features/game/hooks/useGameActions.ts` | Owns start, undo, resignation, draw and rematch actions, routing guest requests to the OWNER and publishing only OWNER-authoritative state. |
+| `src/features/game/hooks/useGameSession.ts` | Owns validated snapshot installation, revisioned OWNER state publication, move commits, clock settlement and move-result transitions. |
+| `src/features/game/hooks/useGameActions.ts` | Owns start, undo, resignation, draw and rematch actions, routing guest requests to the OWNER and publishing only OWNER-authoritative state. |
 | `src/features/game/hooks/useMoveController.ts` | Owns legal destination calculation, local turn/color checks, promotion selection and OWNER-routed move requests. |
 | `src/chess/opening.ts` | Pure SAN-prefix opening recognition with no UI or runtime dependencies. |
 | `src/features/chat/hooks/useRoomChat.ts` | Owns bounded chat draft/history state, live sends and reconnect-history merging. |
@@ -32,7 +33,8 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/free4talk/handlers/syncMessages.ts` | Handles HELLO/SYNC_REQUEST, bounded OWNER chat/state recovery and OWNER-authorized revision-gated snapshots. |
 | `src/free4talk/handlers/moveMessages.ts` | Owns OWNER-side sender, turn, revision, replay and chess-legality checks for guest moves. |
 | `src/free4talk/handlers/gameActionMessages.ts` | Owns OWNER-side authorization and transitions for resignation, draw and rematch actions. |
-| `src/free4talk/handlers/chatMessages.ts` | Owns participant-gated live chat and OWNER-only chat-history ingestion. |\n| `src/free4talk/handlers/noticeMessages.ts` | Owns OWNER-only rejection/notice handling, game/revision matching and draw-offer identity validation. |
+| `src/free4talk/handlers/chatMessages.ts` | Owns participant-gated live chat and OWNER-only chat-history ingestion. |
+| `src/free4talk/handlers/noticeMessages.ts` | Owns OWNER-only rejection/notice handling, game/revision matching and draw-offer identity validation. |
 | `src/free4talk/sessionHandlers.ts` | Defines the typed callback contract shared by the React app and Free4Talk session hook. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
 | `src/features/TrainingPanel.tsx` | Training/puzzle UI. |

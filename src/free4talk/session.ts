@@ -74,3 +74,48 @@ export function getAssignedPlayerColor(
   if (participantId === blackId) return 'black';
   return null;
 }
+
+export type GuestSyncRecovery = { ownerId: string | null; notice: string };
+
+/** Resolve guest recovery feedback without ever substituting another participant for the OWNER. */
+export function getGuestSyncRecovery(
+  participants: readonly SessionParticipant[],
+  hasLocalSnapshot: boolean,
+): GuestSyncRecovery {
+  const owner = participants.find(participant => participant.role === 'OWNER');
+  if (!owner) {
+    return {
+      ownerId: null,
+      notice: 'The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.',
+    };
+  }
+  return {
+    ownerId: owner.id,
+    notice: hasLocalSnapshot
+      ? 'The session OWNER is back. Synchronizing the latest game…'
+      : 'The session OWNER is back. Waiting for a game update…',
+  };
+}
+
+/** Build a bounded, participant-authorized OWNER response to a late-join/reconnect request. */
+export function createOwnerSyncResponse(input: {
+  senderId: string;
+  participants: readonly SessionParticipant[];
+  snapshot: import('../chess/validation').GameSnapshot | null;
+  chatHistory: readonly ChatEntry[];
+}): Array<{ recipient: string; message: import('../chess/validation').AppMessage }> {
+  const { senderId, participants, snapshot, chatHistory } = input;
+  if (!participants.some(participant => participant.id === senderId)) return [];
+  const responses: Array<{ recipient: string; message: import('../chess/validation').AppMessage }> = [];
+  if (snapshot) {
+    responses.push({
+      recipient: senderId,
+      message: { app: 'F4T_CHESS', type: 'STATE', snapshot },
+    });
+  }
+  responses.push({
+    recipient: senderId,
+    message: { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatHistory.slice(-MAX_CHAT_HISTORY) },
+  });
+  return responses;
+}

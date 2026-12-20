@@ -140,7 +140,7 @@ test('session and game action hooks use explicit handler contracts instead of an
   assert.match(app, /handlersRef\.current = \{ installSnapshot, publishState, updateAfterMove, broadcast \}/);
   assert.match(routerTypes, /handlersRef: SessionHandlersRef/);
   assert.match(messageRouter, /data\?: unknown/);
-  assert.match(messageRouter, /message\.data\.filter\(isParticipant\)/);
+  assert.match(hostMessages, /message\.data\.filter\(isParticipant\)/);
   assert.match(sessionHandlers, /export interface SessionHandlers/);
   assert.match(sessionHandlers, /updateAfterMove: \(move: Move\) => void/);
   assert.doesNotMatch(sessionHook, /\bany\b/);

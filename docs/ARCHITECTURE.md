@@ -22,6 +22,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/free4talk/participantName.ts` | Builds the host-provided participant-name iframe URL. |
 | `src/chess/constants.ts` | Shared standard-chess constants such as the initial FEN. |
 | `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
+| `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
 | `src/features/TrainingPanel.tsx` | Training/puzzle UI. |
 | `public/engine/` | Same-origin Stockfish worker and WASM runtime. |
@@ -29,7 +30,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 
 ## Frontend boundaries
 
-`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Stockfish, game clocks, local statistics, and room chat are isolated behind feature hooks. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
+`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Stockfish, game clocks, local statistics, room chat, and the Free4Talk host-session lifecycle are isolated behind focused hooks. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
 
 ## Multiplayer authority
 
@@ -47,8 +48,8 @@ Stockfish runs in a same-origin Web Worker using the single-threaded WASM distri
 
 ## Data flow
 
-1. Construct the bridge and register its listener.
-2. Send the app's one-time `READY` notification.
+1. `useFree4TalkSession` constructs the bridge and registers its listener.
+2. The session hook sends the app's one-time `READY` notification.
 3. Receive `ME`, participant list, display mode, then host `READY`.
 4. Enable room interactions only after host `READY`.
 5. Guests send action requests over Free4Talk `MESSAGE`/`TCP`.

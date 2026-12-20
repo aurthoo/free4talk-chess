@@ -11,6 +11,7 @@ import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { useRoomChat } from './features/chat/hooks/useRoomChat';
 import { useGameClock } from './features/game/hooks/useGameClock';
 import { useFree4TalkSession } from './free4talk/useFree4TalkSession';
+import { createSessionHandlers } from './free4talk/sessionHandlers';
 import { useGameActions } from './features/game/hooks/useGameActions';
 import { useMoveController } from './features/game/hooks/useMoveController';
 import { recognizeOpening } from './chess/opening';
@@ -41,7 +42,7 @@ export default function App() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [activeTab, setActiveTab] = useState<FeatureTab>('game');
   const processedRequests = useRef(new Set<string>());
-  const handlersRef = useRef<any>({});
+  const handlersRef = useRef(createSessionHandlers());
   const startGameRef = useRef<(opponentId?: string) => void>(() => {});
 
   const { rating, record } = useLocalGameStats(snapshot, me?.id);
@@ -189,8 +190,8 @@ export default function App() {
 
 
   const { startGame, sendAction, undo, exportPgn } = useGameActions({
-    snapshotRef, gameRef, participantsRef, drawOfferRef, drawOfferFromRef, handlersRef,
-    me, isOwner, ready, mode, clockMinutes, publishState, sendToOwner, setNotice, setDrawOffer, setDrawOfferFrom,
+    snapshotRef, gameRef, participantsRef, drawOfferRef, drawOfferFromRef,
+    me, isOwner, ready, mode, clockMinutes, publishState, broadcast, sendToOwner, setNotice, setDrawOffer, setDrawOfferFrom,
   });
 
   useEffect(() => {

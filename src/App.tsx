@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type Move } from 'chess.js';
 import { START_FEN } from './chess/constants';
-import { createGameSnapshot } from './chess/snapshot';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
-import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
 import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
@@ -14,6 +12,7 @@ import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { useRoomChat } from './features/chat/hooks/useRoomChat';
 import { useGameClock } from './features/game/hooks/useGameClock';
 import { useFree4TalkSession } from './free4talk/useFree4TalkSession';
+import { useGameActions } from './features/game/hooks/useGameActions';
 import { isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
 
 
@@ -218,59 +217,16 @@ export default function App() {
     });
   };
 
-  const startGame = useCallback((opponentId?: string) => {
-    if (!ready || !isOwner || !me) return;
-    const blackId = mode === 'computer' ? 'STOCKFISH' : opponentId;
-    if (!blackId) { setNotice('Ask another participant to open Free4Talk Chess first.'); return; }
-    if (mode === 'room' && !participantsRef.current.some(p => p.id === blackId && p.role === 'GUEST')) { setNotice('That opponent is no longer available. Choose someone currently in the app.'); return; }
-    const next = createGameSnapshot(mode, me.id, blackId, clockMinutes * 60);
-    gameRef.current = new Chess();
-    publishState(next);
-    setNotice(mode === 'computer' ? 'Game started against Stockfish.' : 'Game started. You are White.');
-  }, [ready, isOwner, me, mode, clockMinutes, publishState]);
+  const { startGame, sendAction, undo, exportPgn } = useGameActions({
+    snapshotRef, gameRef, participantsRef, drawOfferRef, drawOfferFromRef, handlersRef,
+    me, isOwner, ready, mode, clockMinutes, publishState, sendToOwner, setNotice, setDrawOffer, setDrawOfferFrom,
+  });
+
   useEffect(() => {
     startGameRef.current = startGame;
     handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
   }, [startGame, installSnapshot, publishState, updateAfterMove, broadcast]);
 
-  const exportPgn = () => {
-    const pgn = snapshotRef.current?.pgn;
-    if (!pgn) return;
-    const blob = new Blob([pgn + '\n'], { type: 'application/x-chess-pgn;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url; anchor.download = `free4talk-chess-${snapshotRef.current?.gameId || 'game'}.pgn`;
-    document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
-  };
-
-
-  const sendAction = (action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH') => {
-    if (!snapshotRef.current) return;
-    if (!ready || !ownerAvailable) { setNotice('The session OWNER is unavailable. This action has not been sent.'); return; }
-    if (isOwner) {
-      const s = snapshotRef.current;
-      if (action === 'RESIGN') {
-        const next = resignGame(s, me?.id || '', Date.now());
-        if (next) publishState(next);
-      } else if (action === 'DRAW_OFFER') {
-        const offerer = offerDraw(s, me?.id || '', drawOfferFromRef.current);
-        if (!offerer) return;
-        drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
-        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: s.gameId, revision: s.revision || 0, text: 'Your opponent offers a draw.', offerer });
-        setNotice('Draw offer sent.');
-      } else if (action === 'DRAW_ACCEPT') {
-        const next = acceptDraw(s, me?.id || '', drawOfferFromRef.current, Date.now());
-        if (next) handlersRef.current.publishState(next);
-      } else if (action === 'REMATCH' && canRequestRematch(s, me?.id || '')) {
-        startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
-      }
-    } else {
-      sendToOwner({
-        app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId,
-        revision: snapshotRef.current.revision || 0, requestId: crypto.randomUUID(), action
-      });
-    }
-  };
 
   useFree4TalkSession({
     bridgeRef,
@@ -295,19 +251,6 @@ export default function App() {
     setDrawOffer,
     setDrawOfferFrom,
   });
-
-
-  const undo = () => {
-    if (!isOwner || !snapshot || snapshot.result) return;
-    gameRef.current.undo();
-    const chess = gameRef.current;
-    publishState({
-      ...snapshot, fen: chess.fen(), pgn: chess.pgn(), san: chess.history(),
-      status: `${chess.turn() === 'w' ? 'White' : 'Black'} to move`,
-      turnStartedAt: Date.now(), updatedAt: Date.now()
-    });
-  };
-
 
 
   const recognizedOpening = useMemo(() => {

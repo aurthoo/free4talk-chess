@@ -83,7 +83,7 @@ export function useMoveController({
     const current = snapshotRef.current;
     if (!pendingPromotion || !current) return;
     const { from, to } = promotionRequest || pendingPromotion;
-    setPendingPromotion(null);
+    setPromotionRequest(null);
     if (isOwner) commitMove(from, to, piece);
     else sendToOwner({
       app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: current.gameId,

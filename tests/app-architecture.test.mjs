@@ -137,7 +137,7 @@ test('session and game action hooks use explicit handler contracts instead of an
   assert.doesNotMatch(sessionHook, /\bany\b/);
   assert.doesNotMatch(actionsHook, /handlersRef|\bany\b/);
   assert.match(actionsHook, /broadcast: \(message: AppMessage\) => void/);
-  assert.match(bridge, /type Listener = \\(message: unknown\\) => void/);
-  assert.doesNotMatch(bridge, /\\bany\\b/);
+  assert.match(bridge, /type Listener = \(message: unknown\) => void/);
+  assert.doesNotMatch(bridge, /\bany\b/);
   assert.match(sessionHook, /isBridgeMessage/);
 });

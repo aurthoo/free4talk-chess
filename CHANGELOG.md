@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Added device-local OWNER room-snapshot recovery. The latest validated room snapshot is age-bounded and bound to the temporary OWNER ID; restore requires the same OWNER and both game participants in the current app roster. Restored state is revision-advanced and republished to guests, with the clock resuming from its saved remaining time. Added storage and architecture regression tests; guest clients never persist or restore OWNER authority.
+
 - Added an optional `hasActiveGame` field to OWNER chat-history sync responses. Guests now distinguish a restored game from an OWNER restart with no in-memory snapshot, receive a clear recovery notice, and retain their last-known board without treating it as authoritative. Added recovery and architecture regression coverage.
 
 - Improved guest recovery feedback when the original OWNER returns: the unavailable notice now transitions to an explicit synchronization state before requesting the latest authoritative snapshot. Extracted pure recovery policies and added tests for OWNER absence/return, participant-authorized state responses, bounded chat-history recovery, and stale/non-OWNER snapshot rejection.

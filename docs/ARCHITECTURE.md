@@ -25,7 +25,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/free4talk/participantName.ts` | Builds the host-provided participant-name iframe URL. |
 | `src/chess/constants.ts` | Shared standard-chess constants such as the initial FEN. |
 | `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
-| `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |
+| `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |\n| `src/free4talk/sessionHandlers.ts` | Defines the typed callback contract shared by the React app and Free4Talk session hook. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
 | `src/features/TrainingPanel.tsx` | Training/puzzle UI. |
 | `public/engine/` | Same-origin Stockfish worker and WASM runtime. |
@@ -33,7 +33,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 
 ## Frontend boundaries
 
-`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Analysis, training and statistics tab presentation is isolated in `FeatureTabs`. Stockfish, game clocks, local statistics, room chat, game lifecycle actions, move selection/promotion, and the Free4Talk host-session lifecycle are isolated behind focused hooks. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
+`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Analysis, training and statistics tab presentation is isolated in `FeatureTabs`. Stockfish, game clocks, local statistics, room chat, game lifecycle actions, move selection/promotion, and the Free4Talk host-session lifecycle are isolated behind focused hooks. Session callbacks use the explicit `SessionHandlers` contract; game actions receive direct typed callbacks rather than reaching through a loosely typed handler ref. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
 
 ## Multiplayer authority
 

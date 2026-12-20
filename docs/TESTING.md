@@ -32,6 +32,8 @@ Use two separate Free4Talk accounts in the same room. Enable Developer Mode by a
 - [ ] Both clients complete the host handshake and see the same participant/session state.
 - [ ] Only the OWNER can start a shared game and publish authoritative state.
 - [ ] Guest can request a legal move; owner validates and broadcasts it.
+- [ ] White and Black clients see their own assigned color at the bottom of the board; spectators use the default White orientation.
+- [ ] After White's opening move, the Black guest can move a legal black piece; both clients converge on the same FEN and turn.
 - [ ] Out-of-turn, illegal, malformed, duplicate, stale-revision and non-player move requests are rejected.
 - [ ] Both clients converge on identical FEN, turn, move list, clocks and result after each accepted action.
 - [ ] Captures, castling, en passant, promotion, checkmate and draw rules work from both player perspectives.

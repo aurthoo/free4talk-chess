@@ -4,7 +4,7 @@ Priorities are ordered by correctness and multiplayer reliability, not by visual
 
 ## P0 — Multiplayer correctness
 
-**Progress in develop:** Added typed message/snapshot validation, revision-bearing move requests, owner-side authorization for sender/turn/game/revision/result/replay checks, bounded request-ID retention, and explicit rejection messages. This is a first P0 slice, not completion. Remaining P0 work includes authoritative session lifecycle and recovery, comprehensive action authorization/idempotency, deterministic peer simulation, and real two-client verification.
+**Progress in develop:** Added typed message/snapshot validation, revision-bearing move requests, owner-side authorization for sender/turn/game/revision/result/replay checks, bounded request-ID retention, and explicit rejection messages. This is a first P0 slice, not completion. Guest actions now carry revisions and request IDs; OWNER authorization rejects non-players, stale/duplicate actions, invalid draw transitions, resignation after game end, and rematches before completion. Remaining P0 work includes authoritative session lifecycle and recovery, deterministic peer simulation, and real two-client verification.
 
 - Extract the game rules and multiplayer state transitions from the React component into typed modules.
 - Define a versioned, runtime-validated message schema with request IDs, state revisions, game/session IDs, payload limits and explicit rejection reasons.

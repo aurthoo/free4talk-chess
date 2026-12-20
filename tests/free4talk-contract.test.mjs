@@ -11,6 +11,7 @@ const syncMessages = await readFile(new URL('../src/free4talk/handlers/syncMessa
 const moveMessages = await readFile(new URL('../src/free4talk/handlers/moveMessages.ts', import.meta.url), 'utf8');
 const gameActionMessages = await readFile(new URL('../src/free4talk/handlers/gameActionMessages.ts', import.meta.url), 'utf8');
 const chatMessages = await readFile(new URL('../src/free4talk/handlers/chatMessages.ts', import.meta.url), 'utf8');
+const ownerSnapshotStorage = await readFile(new URL('../src/free4talk/ownerSnapshotStorage.ts', import.meta.url), 'utf8');
 const noticeMessages = await readFile(new URL('../src/free4talk/handlers/noticeMessages.ts', import.meta.url), 'utf8');
 
 test('bridge pins the documented Free4Talk parent origin', () => {
@@ -67,4 +68,13 @@ test('host bridge lifecycle is separate from inbound message routing', () => {
   assert.match(noticeMessages, /senderRole === 'OWNER'/);
   assert.match(noticeMessages, /data\.revision === \(current\.revision \|\| 0\)/);
   assert.match(noticeMessages, /validOfferer/);
+});
+
+test('OWNER snapshot recovery is local, room-scoped and bounded', () => {
+  assert.match(ownerSnapshotStorage, /snapshot\.mode !== 'room'/);
+  assert.match(ownerSnapshotStorage, /value\.ownerId !== ownerId/);
+  assert.match(ownerSnapshotStorage, /MAX_SNAPSHOT_AGE_MS/);
+  assert.match(gameSession, /loadOwnerSnapshot/);
+  assert.match(gameSession, /restoreOwnerSnapshot/);
+  assert.match(hostMessages, /restoreOwnerSnapshot/);
 });

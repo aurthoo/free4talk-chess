@@ -6,6 +6,7 @@ const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const board = await readFile(new URL('../src/features/game/components/GameBoard.tsx', import.meta.url), 'utf8');
 const boardPanel = await readFile(new URL('../src/features/game/components/GameBoardPanel.tsx', import.meta.url), 'utf8');
 const sidebar = await readFile(new URL('../src/features/game/components/GameSidebar.tsx', import.meta.url), 'utf8');
+const featureTabs = await readFile(new URL('../src/features/game/components/FeatureTabs.tsx', import.meta.url), 'utf8');
 const stockfishHook = await readFile(new URL('../src/features/game/hooks/useStockfish.ts', import.meta.url), 'utf8');
 const clockHook = await readFile(new URL('../src/features/game/hooks/useGameClock.ts', import.meta.url), 'utf8');
 const statsHook = await readFile(new URL('../src/features/game/hooks/useLocalGameStats.ts', import.meta.url), 'utf8');
@@ -110,4 +111,15 @@ test('opening recognition is a pure chess utility', () => {
   assert.doesNotMatch(app, /const openings:/);
   assert.match(opening, /export function recognizeOpening/);
   assert.match(opening, /Ruy López/);
+});
+
+
+test('application delegates analysis, training and statistics presentation to feature tabs', () => {
+  assert.match(app, /from '\.\/features\/game\/components\/FeatureTabs'/);
+  assert.match(app, /<FeatureTabs/);
+  assert.doesNotMatch(app, /activeTab === '(analysis|training|stats)'/);
+  assert.match(featureTabs, /Position analysis/);
+  assert.match(featureTabs, /<TrainingPanel/);
+  assert.match(featureTabs, /Chess statistics/);
+  assert.match(featureTabs, /record\.games\.slice\(0, 8\)/);
 });

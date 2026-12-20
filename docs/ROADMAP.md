@@ -4,7 +4,7 @@ Priorities are ordered by correctness and multiplayer reliability, not by visual
 
 ## P0 — Multiplayer correctness
 
-**Progress in v0.3.3:** Added typed message/snapshot validation with bounded fields and canonical standard-chess FEN checks; remote snapshots are validated before installation, and processed request IDs now use bounded FIFO eviction rather than clearing the entire deduplication set. The full P0 scope remains open: game/session IDs and schema versioning, explicit rejection acknowledgements, extracted deterministic state transitions, owner-disconnect UX, and peer-level integration tests are still required.
+**Progress in develop:** Added typed message/snapshot validation, revision-bearing move requests, owner-side authorization for sender/turn/game/revision/result/replay checks, bounded request-ID retention, and explicit rejection messages. This is a first P0 slice, not completion. Remaining P0 work includes authoritative session lifecycle and recovery, comprehensive action authorization/idempotency, deterministic peer simulation, and real two-client verification.
 
 - Extract the game rules and multiplayer state transitions from the React component into typed modules.
 - Define a versioned, runtime-validated message schema with request IDs, state revisions, game/session IDs, payload limits and explicit rejection reasons.

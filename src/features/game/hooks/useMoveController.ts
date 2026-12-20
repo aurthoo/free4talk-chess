@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react';
+import { useCallback, useMemo, useState, type MutableRefObject } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
 import { START_FEN } from '../../../chess/constants';
 import type { AppMessage, GameSnapshot } from '../../../chess/validation';
@@ -20,9 +20,17 @@ export function useMoveController({
   snapshot, snapshotRef, localColor, ready, ownerAvailable, isOwner,
   commitMove, sendToOwner, setNotice,
 }: UseMoveControllerOptions) {
-  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
-
-  useEffect(() => { setPendingPromotion(null); }, [snapshot?.gameId, snapshot?.revision]);
+  const [promotionRequest, setPromotionRequest] = useState<{
+    from: string;
+    to: string;
+    gameId: string;
+    revision: number;
+  } | null>(null);
+  const pendingPromotion = promotionRequest
+    && promotionRequest.gameId === snapshot?.gameId
+    && promotionRequest.revision === (snapshot?.revision || 0)
+    ? { from: promotionRequest.from, to: promotionRequest.to }
+    : null;
 
   const legalDests = useMemo(() => {
     const chess = new Chess(snapshot?.fen || START_FEN);
@@ -56,7 +64,7 @@ export function useMoveController({
       return;
     }
     if (choices.some(move => move.promotion)) {
-      setPendingPromotion({ from, to });
+      setPromotionRequest({ from, to, gameId: current.gameId, revision: current.revision || 0 });
       return;
     }
     if (isOwner) commitMove(from, to);
@@ -68,20 +76,20 @@ export function useMoveController({
 
   const choosePromotion = useCallback((piece: string) => {
     if (!ready || !ownerAvailable) {
-      setPendingPromotion(null);
+      setPromotionRequest(null);
       setNotice('The session OWNER is unavailable. Your move has not been sent.');
       return;
     }
     const current = snapshotRef.current;
     if (!pendingPromotion || !current) return;
-    const { from, to } = pendingPromotion;
+    const { from, to } = promotionRequest || pendingPromotion;
     setPendingPromotion(null);
     if (isOwner) commitMove(from, to, piece);
     else sendToOwner({
       app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: current.gameId,
       revision: current.revision || 0, from, to, promotion: piece, requestId: crypto.randomUUID(),
     });
-  }, [ready, ownerAvailable, pendingPromotion, snapshotRef, isOwner, commitMove, sendToOwner, setNotice, setPendingPromotion]);
+  }, [ready, ownerAvailable, promotionRequest, snapshotRef, isOwner, commitMove, sendToOwner, setNotice]);
 
   return { legalDests, pendingPromotion, requestMove, choosePromotion };
 }

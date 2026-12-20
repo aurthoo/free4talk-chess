@@ -1,3 +1,39 @@
+export type SyncSnapshotMeta = { gameId: string; revision?: number; updatedAt: number };
+export type SnapshotSyncDecision =
+  | { accepted: true }
+  | { accepted: false; reason: 'untrusted-sender' | 'stale-snapshot' | 'invalid-timestamp' };
+
+/**
+ * Gate snapshots at the peer boundary. A reconnect may install a newer
+ * revision of the same game, or a genuinely newer game; delayed/replayed
+ * snapshots must never roll the client backwards.
+ */
+export function decideIncomingSnapshot<T extends SyncSnapshotMeta>(input: {
+  senderIsOwner: boolean;
+  current: T | null;
+  incoming: T;
+}): SnapshotSyncDecision {
+  const { senderIsOwner, current, incoming } = input;
+  if (!senderIsOwner) return { accepted: false, reason: 'untrusted-sender' };
+  if (!Number.isFinite(incoming.updatedAt) || incoming.updatedAt < 0) {
+    return { accepted: false, reason: 'invalid-timestamp' };
+  }
+  if (!current) return { accepted: true };
+  if (!Number.isFinite(current.updatedAt) || current.updatedAt < 0) {
+    return { accepted: false, reason: 'invalid-timestamp' };
+  }
+  if (incoming.gameId === current.gameId) {
+    const nextRevision = incoming.revision ?? 0;
+    const currentRevision = current.revision ?? 0;
+    return nextRevision > currentRevision
+      ? { accepted: true }
+      : { accepted: false, reason: 'stale-snapshot' };
+  }
+  return incoming.updatedAt > current.updatedAt
+    ? { accepted: true }
+    : { accepted: false, reason: 'stale-snapshot' };
+}
+
 export type SessionRole = 'OWNER' | 'GUEST';
 export type SessionParticipant = { id: string; role: SessionRole };
 

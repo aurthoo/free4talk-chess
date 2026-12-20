@@ -3,7 +3,6 @@ import { Chess, type Square, type Move } from 'chess.js';
 import { START_FEN } from './chess/constants';
 import { createGameSnapshot } from './chess/snapshot';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
-import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
 import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';

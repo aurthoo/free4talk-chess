@@ -22,6 +22,7 @@ const syncMessages = await readFile(new URL('../src/free4talk/handlers/syncMessa
 const moveMessages = await readFile(new URL('../src/free4talk/handlers/moveMessages.ts', import.meta.url), 'utf8');
 const gameActionMessages = await readFile(new URL('../src/free4talk/handlers/gameActionMessages.ts', import.meta.url), 'utf8');
 const chatMessages = await readFile(new URL('../src/free4talk/handlers/chatMessages.ts', import.meta.url), 'utf8');
+const routerTypes = await readFile(new URL('../src/free4talk/handlers/types.ts', import.meta.url), 'utf8');
 const sessionHandlers = await readFile(new URL('../src/free4talk/sessionHandlers.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
 

@@ -1,4 +1,5 @@
 import type { Square } from 'chess.js';
+import { START_FEN } from '../../../chess/constants';
 import type { GameSnapshot } from '../../../chess/validation';
 import GameBoard from './GameBoard';
 
@@ -69,7 +70,7 @@ export default function GameBoardPanel({
         </div>
         <div className="board-frame">
           <GameBoard
-            fen={snapshot?.fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'}
+            fen={snapshot?.fen || START_FEN}
             orientation={orientation}
             playerColor={playerColor}
             legalDests={legalDests}

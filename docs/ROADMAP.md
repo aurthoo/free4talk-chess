@@ -4,6 +4,8 @@ Priorities are ordered by correctness and multiplayer reliability, not by visual
 
 ## P0 — Multiplayer correctness
 
+**Tooling note:** TypeScript is pinned to 6.0.3 because the configured `typescript-eslint` release does not support TypeScript 7. The repository's existing formatting debt spans multiple untouched files; formatting is reported as non-blocking while it is cleaned up.
+
 **Progress in develop:** Added typed message/snapshot validation, revision-bearing move requests, owner-side authorization for sender/turn/game/revision/result/replay checks, bounded request-ID retention, and explicit rejection messages. This is a first P0 slice, not completion. Guest actions now carry revisions and request IDs; OWNER authorization rejects non-players, stale/duplicate actions, invalid draw transitions, resignation after game end, and rematches before completion. Remaining P0 work includes authoritative session lifecycle and recovery, deterministic peer simulation, and real two-client verification.
 
 - Extract the game rules and multiplayer state transitions from the React component into typed modules.

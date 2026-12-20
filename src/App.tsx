@@ -265,8 +265,10 @@ export default function App() {
         handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
       } else if (action === 'REMATCH' && s.result) startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
     } else {
-      if (action === 'DRAW_ACCEPT') sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0, requestId: crypto.randomUUID(), action });
-      else sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, action });
+      sendToOwner({
+        app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId,
+        revision: snapshotRef.current.revision || 0, requestId: crypto.randomUUID(), action
+      });
     }
   };
 

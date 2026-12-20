@@ -9,6 +9,7 @@ import TrainingPanel from './features/TrainingPanel';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import { useStockfish } from './features/game/hooks/useStockfish';
 import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
+import { useGameClock } from './features/game/hooks/useGameClock';
 import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
 
@@ -63,7 +64,6 @@ export default function App() {
   const drawOfferRef = useRef(false);
   const drawOfferFromRef = useRef<string | null>(null);
   const processedActions = useRef(new Set<string>());
-  const [tick, setTick] = useState(() => Date.now());
   const [boardTheme, setBoardTheme] = useState<BoardTheme>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [chat, setChat] = useState<ChatEntry[]>([]);
@@ -119,6 +119,13 @@ export default function App() {
     installSnapshot(authoritative);
     broadcast({ app: 'F4T_CHESS', type: 'STATE', snapshot: authoritative });
   }, [broadcast, installSnapshot]);
+
+  const { sideToMove, displayedWhite, displayedBlack } = useGameClock({
+    snapshot,
+    isOwner,
+    clockMinutes,
+    publishState,
+  });
 
   const updateAfterMove = useCallback((move: Move) => {
     if (!isOwner || !snapshotRef.current) return;
@@ -425,25 +432,6 @@ export default function App() {
     return () => { unsubscribe(); bridge.destroy(); };
   }, []);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setTick(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!snapshot || snapshot.result || snapshot.paused || !isOwner || !snapshot.turnStartedAt) return;
-    const elapsed = Math.max(0, tick - snapshot.turnStartedAt);
-    const whiteTurn = gameRef.current.turn() === 'w';
-    const remaining = (whiteTurn ? snapshot.whiteMs : snapshot.blackMs) - elapsed;
-    if (remaining <= 0) {
-      const next = { ...snapshot, whiteMs: whiteTurn ? 0 : snapshot.whiteMs, blackMs: whiteTurn ? snapshot.blackMs : 0, result: whiteTurn ? '0-1' : '1-0', status: whiteTurn ? 'White flagged — Black wins' : 'Black flagged — White wins', turnStartedAt: null, updatedAt: Date.now() };
-      publishState(next);
-    }
-  }, [tick, snapshot, isOwner, publishState]);
-
-  const sideToMove = snapshot?.fen.split(' ')[1] || 'w';
-  const displayedWhite = snapshot ? Math.max(0, snapshot.whiteMs - (sideToMove === 'w' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
-  const displayedBlack = snapshot ? Math.max(0, snapshot.blackMs - (sideToMove === 'b' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
 
   const undo = () => {
     if (!isOwner || !snapshot || snapshot.result) return;

@@ -12,7 +12,8 @@ Priorities are ordered by correctness and multiplayer reliability, not by visual
 - Define a versioned, runtime-validated message schema with request IDs, state revisions, game/session IDs, payload limits and explicit rejection reasons.
 - Add idempotency and stale-state handling for repeated/reordered actions; never trust client clocks or client legality claims.
 - Add owner-disconnect handling and explicit session restart/recovery UX consistent with Free4Talk's no-auto-owner-transfer behavior.
-- Add deterministic integration tests for two peers, late join, duplicate messages, stale snapshots and malformed payloads.\n- [x] Exercise Exercise the production bridge lifecycle with a deterministic host-window harness (source/origin, READY ordering, host initialization sequence, MESSAGE envelopes and cleanup).
+- Add deterministic integration tests for two peers, late join, duplicate messages, stale snapshots and malformed payloads.
+- [x] Exercise Exercise the production bridge lifecycle with a deterministic host-window harness (source/origin, READY ordering, host initialization sequence, MESSAGE envelopes and cleanup).
 
 ## Architecture refactoring progress
 

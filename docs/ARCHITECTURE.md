@@ -17,7 +17,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/features/game/hooks/useStockfish.ts` | Owns Stockfish worker lifecycle, computer move requests and local position analysis. |
 | `src/features/game/hooks/useGameClock.ts` | Owns the display tick and OWNER-authoritative flag fall calculation. |
 | `src/features/game/hooks/useLocalGameStats.ts` | Owns device-local rating/history persistence and completed-game recording. |
-| `src/features/game/hooks/useGameActions.ts` | Owns start, undo, resignation, draw and rematch actions, routing guest requests to the OWNER and publishing only OWNER-authoritative state. |
+| `src/features/game/hooks/useGameSession.ts` | Owns validated snapshot installation, revisioned OWNER state publication, move commits, clock settlement and move-result transitions. |\n| `src/features/game/hooks/useGameActions.ts` | Owns start, undo, resignation, draw and rematch actions, routing guest requests to the OWNER and publishing only OWNER-authoritative state. |
 | `src/features/game/hooks/useMoveController.ts` | Owns legal destination calculation, local turn/color checks, promotion selection and OWNER-routed move requests. |
 | `src/chess/opening.ts` | Pure SAN-prefix opening recognition with no UI or runtime dependencies. |
 | `src/features/chat/hooks/useRoomChat.ts` | Owns bounded chat draft/history state, live sends and reconnect-history merging. |
@@ -35,7 +35,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 
 ## Frontend boundaries
 
-`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Analysis, training and statistics tab presentation is isolated in `FeatureTabs`. Stockfish, game clocks, local statistics, room chat, game lifecycle actions, move selection/promotion, and the Free4Talk host-session lifecycle are isolated behind focused hooks. Session callbacks use the explicit `SessionHandlers` contract; game actions receive direct typed callbacks rather than reaching through a loosely typed handler ref. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
+`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Analysis, training and statistics tab presentation is isolated in `FeatureTabs`. Stockfish, game clocks, local statistics, room chat, game lifecycle actions, move selection/promotion, and the Free4Talk host-session lifecycle are isolated behind focused hooks. Game-session snapshot installation, authoritative publication and move commits are isolated in `useGameSession`. Session callbacks use the explicit `SessionHandlers` contract; game actions receive direct typed callbacks rather than reaching through a loosely typed handler ref. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
 
 ## Multiplayer authority
 

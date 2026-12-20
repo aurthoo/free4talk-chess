@@ -16,7 +16,7 @@ Priorities are ordered by correctness and multiplayer reliability, not by visual
 
 ## Architecture refactoring progress
 
-**Completed in develop:** Extracted Chessground rendering/presentation, the game sidebar, Stockfish lifecycle, game clock, local statistics, room chat, snapshot/audio/name utilities, and the Free4Talk bridge lifecycle plus inbound host/peer message routing into focused components, hooks and modules. `App.tsx` now delegates host integration through `useFree4TalkSession`; keep reducing it by extracting game actions/state orchestration and feature-tab presentation without changing OWNER authority or the documented host protocol.
+**Completed in develop:** Extracted Chessground rendering/presentation, the game sidebar, Stockfish lifecycle, game clock, local statistics, room chat, snapshot/audio/name utilities, the Free4Talk bridge lifecycle plus inbound host/peer message routing, and OWNER-aware start/undo/resign/draw/rematch actions into focused components, hooks and modules. `App.tsx` now delegates host integration through `useFree4TalkSession`; keep reducing it by extracting game actions/state orchestration and feature-tab presentation without changing OWNER authority or the documented host protocol.
 
 ## P1 — Core chess experience
 

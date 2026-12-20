@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Automatically orient each player's board to their assigned color, default spectators to White, and guard move submission against local-color/FEN-turn mismatches. Add a regression test for a legal Black guest move after White's opening.
+
 - Bind draw-offer notices to the active game and revision, require the sender to be the current OWNER, and ignore notices with invalid player identities.
 
 - Extract game-action state transitions into deterministic pure functions and cover a two-peer authoritative state-convergence flow.

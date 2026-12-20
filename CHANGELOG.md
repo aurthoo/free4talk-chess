@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Split inbound Free4Talk host and peer message routing into `free4talk/messageRouter.ts`; `useFree4TalkSession` now owns bridge setup, READY and cleanup only. Added routing-boundary assertions and corrected the minimized-audio contract test to follow the extracted game-session hook.
+
 - Extracted validated snapshot installation, revisioned OWNER-authoritative state publication, move commits, clock settlement and move-result transitions into `features/game/hooks/useGameSession.ts`. Added architecture regression checks to keep game-session orchestration out of `App.tsx`.
 
 - Extracted Free4Talk host lifecycle and inbound message routing into `free4talk/useFree4TalkSession.ts`; the app now delegates handshake, participant updates, peer synchronization, move/action authorization and chat recovery routing to the session hook. Added architecture regression coverage for this boundary while retaining strict source/origin checks in the bridge.

@@ -13,9 +13,11 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/features/game/components/GameBoard.tsx` | Owns the Chessground DOM node, board instance lifecycle, orientation, legal destinations and move callback wiring. |
 | `src/features/game/components/GameBoardPanel.tsx` | Composes player strips, clocks, board presentation, orientation/theme controls and sound toggle. |
 | `src/features/game/components/GameSidebar.tsx` | Renders match setup/actions, move history, room participants and chat controls. |
+| `src/features/game/components/FeatureTabs.tsx` | Renders analysis, training and device-local statistics tabs; receives engine and statistics state from the app orchestration layer. |
 | `src/features/game/hooks/useStockfish.ts` | Owns Stockfish worker lifecycle, computer move requests and local position analysis. |
 | `src/features/game/hooks/useGameClock.ts` | Owns the display tick and OWNER-authoritative flag fall calculation. |
 | `src/features/game/hooks/useLocalGameStats.ts` | Owns device-local rating/history persistence and completed-game recording. |
+| `src/features/game/hooks/useGameSession.ts` | Owns validated snapshot installation, revisioned OWNER state publication, move commits, clock settlement and move-result transitions. |
 | `src/features/game/hooks/useGameActions.ts` | Owns start, undo, resignation, draw and rematch actions, routing guest requests to the OWNER and publishing only OWNER-authoritative state. |
 | `src/features/game/hooks/useMoveController.ts` | Owns legal destination calculation, local turn/color checks, promotion selection and OWNER-routed move requests. |
 | `src/chess/opening.ts` | Pure SAN-prefix opening recognition with no UI or runtime dependencies. |
@@ -24,8 +26,16 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/features/game/utils/playMoveSound.ts` | Plays optional local move/capture/check audio. |
 | `src/free4talk/participantName.ts` | Builds the host-provided participant-name iframe URL. |
 | `src/chess/constants.ts` | Shared standard-chess constants such as the initial FEN. |
-| `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
+| `src/free4talk/protocol.ts` | Injectable strict-origin `postMessage` bridge and documented host transport envelope; the production default remains the browser window. |
 | `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |
+| `src/free4talk/messageRouter.ts` | Thin ordered dispatcher that validates the outer envelope and delegates each message family. |
+| `src/free4talk/handlers/hostMessages.ts` | Handles host identity, participant list, display mode and READY events, including the guest's explicit OWNER-return recovery state. |
+| `src/free4talk/handlers/syncMessages.ts` | Handles HELLO/SYNC_REQUEST, bounded OWNER chat/state recovery and OWNER-authorized revision-gated snapshots. |
+| `src/free4talk/handlers/moveMessages.ts` | Owns OWNER-side sender, turn, revision, replay and chess-legality checks for guest moves. |
+| `src/free4talk/handlers/gameActionMessages.ts` | Owns OWNER-side authorization and transitions for resignation, draw and rematch actions. |
+| `src/free4talk/handlers/chatMessages.ts` | Owns participant-gated live chat and OWNER-only chat-history ingestion. |
+| `src/free4talk/handlers/noticeMessages.ts` | Owns OWNER-only rejection/notice handling, game/revision matching and draw-offer identity validation. |
+| `src/free4talk/sessionHandlers.ts` | Defines the typed callback contract shared by the React app and Free4Talk session hook. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
 | `src/features/TrainingPanel.tsx` | Training/puzzle UI. |
 | `public/engine/` | Same-origin Stockfish worker and WASM runtime. |
@@ -33,7 +43,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 
 ## Frontend boundaries
 
-`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Stockfish, game clocks, local statistics, room chat, game lifecycle actions, move selection/promotion, and the Free4Talk host-session lifecycle are isolated behind focused hooks. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
+`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Analysis, training and statistics tab presentation is isolated in `FeatureTabs`. Stockfish, game clocks, local statistics, room chat, game lifecycle actions, move selection/promotion, and the Free4Talk host-session lifecycle are isolated behind focused hooks. Game-session snapshot installation, authoritative publication and move commits are isolated in `useGameSession`. Session callbacks use the explicit `SessionHandlers` contract; game actions receive direct typed callbacks rather than reaching through a loosely typed handler ref. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
 
 ## Multiplayer authority
 
@@ -51,7 +61,7 @@ Stockfish runs in a same-origin Web Worker using the single-threaded WASM distri
 
 ## Data flow
 
-1. `useFree4TalkSession` constructs the bridge and registers its listener.
+1. `useFree4TalkSession` constructs the bridge and registers its listener. The bridge lifecycle is injectable so tests can exercise the same production listener/handshake code with a deterministic host-window harness.
 2. The session hook sends the app's one-time `READY` notification.
 3. Receive `ME`, participant list, display mode, then host `READY`.
 4. Enable room interactions only after host `READY`.
@@ -62,4 +72,4 @@ Stockfish runs in a same-origin Web Worker using the single-threaded WASM distri
 
 ## Runtime validation boundary
 
-`src/chess/validation.ts` defines the current version-1 app message and snapshot contracts. It validates message discriminators, required fields, bounded strings/arrays/numbers, result and action enums, and standard-chess FEN before the React app installs a remote snapshot. OWNER still independently applies every requested move with `chess.js`; schema validation is not a substitute for authorization, turn checks or chess legality. Chat history is session-memory only (not persisted across OWNER reloads) and is capped at 25 entries to keep sync payloads bounded. Only the OWNER may supply history during synchronization; peers merge by message ID to tolerate live/history overlap. Any protocol evolution must be versioned and tested for old/new client behavior.
+`src/chess/validation.ts` defines the current version-1 app message and snapshot contracts. It validates message discriminators, required fields, bounded strings/arrays/numbers, result and action enums, and standard-chess FEN before the React app installs a remote snapshot. OWNER still independently applies every requested move with `chess.js`; schema validation is not a substitute for authorization, turn checks or chess legality. Chat history is session-memory only (not persisted across OWNER reloads) and is capped at 25 entries to keep sync payloads bounded. Only the OWNER may supply history during synchronization; peers merge by message ID to tolerate live/history overlap. OWNER chat-history responses include an optional `hasActiveGame` status: `false` tells a reconnecting guest that the OWNER has no in-memory snapshot to restore, while leaving the guest's last-known board untouched. The optional field is backward-compatible with clients that ignore it. Any protocol evolution must be tested for old/new client behavior.

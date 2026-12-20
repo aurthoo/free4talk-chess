@@ -1,22 +1,26 @@
+import { Chess } from 'chess.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Chess, type Move } from 'chess.js';
-import pkg from '../package.json' with { type: 'json' };
-import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
-import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
-import TrainingPanel from './features/TrainingPanel';
+import { recognizeOpening } from './chess/opening';
+import { type AppMessage, type GameMode, type GameSnapshot } from './chess/validation';
+import { useRoomChat } from './features/chat/hooks/useRoomChat';
+import FeatureTabs, { type FeatureTab } from './features/game/components/FeatureTabs';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import GameSidebar from './features/game/components/GameSidebar';
-import { playMoveSound } from './features/game/utils/playMoveSound';
-import { useStockfish } from './features/game/hooks/useStockfish';
-import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
-import { useRoomChat } from './features/chat/hooks/useRoomChat';
-import { useGameClock } from './features/game/hooks/useGameClock';
-import { useFree4TalkSession } from './free4talk/useFree4TalkSession';
 import { useGameActions } from './features/game/hooks/useGameActions';
+import { useGameClock } from './features/game/hooks/useGameClock';
+import { useGameSession } from './features/game/hooks/useGameSession';
+import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { useMoveController } from './features/game/hooks/useMoveController';
-import { recognizeOpening } from './chess/opening';
-import { isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
-
+import { useStockfish } from './features/game/hooks/useStockfish';
+import {
+  Free4TalkBridge,
+  type DisplayMode,
+  type Participant,
+  type Role,
+} from './free4talk/protocol';
+import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
+import { createSessionHandlers } from './free4talk/sessionHandlers';
+import { useFree4TalkSession } from './free4talk/useFree4TalkSession';
 
 export default function App() {
   const bridgeRef = useRef<Free4TalkBridge | null>(null);
@@ -40,28 +44,30 @@ export default function App() {
   const processedActions = useRef(new Set<string>());
   const [boardTheme, setBoardTheme] = useState<BoardTheme>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
+  const [activeTab, setActiveTab] = useState<FeatureTab>('game');
   const processedRequests = useRef(new Set<string>());
-  const handlersRef = useRef<any>({});
+  const handlersRef = useRef(createSessionHandlers());
   const startGameRef = useRef<(opponentId?: string) => void>(() => {});
 
   const { rating, record } = useLocalGameStats(snapshot, me?.id);
 
   const isOwner = me?.role === 'OWNER';
   const ownerAvailable = isSessionOwnerAvailable(me?.role || null, participants);
-  const localColor = snapshot && me
-    ? getAssignedPlayerColor(snapshot.whiteId, snapshot.blackId, me.id)
-    : null;
+  const localColor =
+    snapshot && me ? getAssignedPlayerColor(snapshot.whiteId, snapshot.blackId, me.id) : null;
   const orientation = orientationOverride || localColor || 'white';
   const sendToOwner = useCallback((data: AppMessage) => {
-    const owner = participantsRef.current.find(p => p.role === 'OWNER');
+    const owner = participantsRef.current.find((p) => p.role === 'OWNER');
     if (owner && meRef.current?.id !== owner.id) bridgeRef.current?.send(owner.id, data, 'TCP');
-    else if (!owner) setNotice('The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.');
+    else if (!owner)
+      setNotice(
+        'The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.',
+      );
   }, []);
 
   const broadcast = useCallback((data: AppMessage) => {
     const id = meRef.current?.id;
-    const recipients = participantsRef.current.filter(p => p.id !== id).map(p => p.id);
+    const recipients = participantsRef.current.filter((p) => p.id !== id).map((p) => p.id);
     if (recipients.length) bridgeRef.current?.send(recipients, data, 'TCP');
   }, []);
 
@@ -75,29 +81,21 @@ export default function App() {
     mergeHistory: mergeChatHistory,
   } = useRoomChat({ me, ready, broadcast });
 
-  const installSnapshot = useCallback((next: GameSnapshot) => {
-    if (!isGameSnapshot(next)) return;
-    if (snapshotRef.current && next.gameId === snapshotRef.current.gameId && (next.revision || 0) <= (snapshotRef.current.revision || 0)) return;
-    try {
-      const chess = new Chess(next.fen);
-      if (chess.fen() !== next.fen) return;
-      gameRef.current = chess;
-      snapshotRef.current = next;
-      setSnapshot(next);
-      drawOfferRef.current = false;
-      drawOfferFromRef.current = null;
-      setDrawOffer(false);
-      setDrawOfferFrom(null);
-      setNotice(next.result || next.status);
-    } catch { /* Ignore malformed/untrusted remote state. */ }
-  }, []);
-
-  const publishState = useCallback((next: GameSnapshot) => {
-    const currentRevision = snapshotRef.current?.revision || 0;
-    const authoritative = { ...next, revision: Math.max(next.revision || 0, currentRevision + 1) };
-    installSnapshot(authoritative);
-    broadcast({ app: 'F4T_CHESS', type: 'STATE', snapshot: authoritative });
-  }, [broadcast, installSnapshot]);
+  const { installSnapshot, publishState, updateAfterMove, commitMove, handleEngineMove } =
+    useGameSession({
+      snapshotRef,
+      gameRef,
+      setSnapshot,
+      setNotice,
+      drawOfferRef,
+      drawOfferFromRef,
+      setDrawOffer,
+      setDrawOfferFrom,
+      isOwner,
+      soundEnabled,
+      displayMode,
+      broadcast,
+    });
 
   const { sideToMove, displayedWhite, displayedBlack } = useGameClock({
     snapshot,
@@ -105,53 +103,6 @@ export default function App() {
     clockMinutes,
     publishState,
   });
-
-  const updateAfterMove = useCallback((move: Move) => {
-    if (!isOwner || !snapshotRef.current) return;
-    const current = snapshotRef.current;
-    const chess = gameRef.current;
-    const elapsed = current.turnStartedAt ? Math.max(0, Date.now() - current.turnStartedAt) : 0;
-    const activeRemaining = move.color === 'w' ? current.whiteMs : current.blackMs;
-    if (elapsed >= activeRemaining) {
-      chess.undo();
-      const winner = move.color === 'w' ? 'Black' : 'White';
-      publishState({ ...current, fen: chess.fen(), pgn: chess.pgn(), san: chess.history(),
-        whiteMs: move.color === 'w' ? 0 : current.whiteMs,
-        blackMs: move.color === 'b' ? 0 : current.blackMs,
-        result: move.color === 'w' ? '0-1' : '1-0', status: `${move.color === 'w' ? 'White' : 'Black'} flagged — ${winner} wins`,
-        turnStartedAt: null, updatedAt: Date.now() });
-      return;
-    }
-    const next: GameSnapshot = {
-      ...current, revision: (current.revision || 0) + 1,
-      whiteMs: move.color === 'w' ? Math.max(0, current.whiteMs - elapsed) : current.whiteMs,
-      blackMs: move.color === 'b' ? Math.max(0, current.blackMs - elapsed) : current.blackMs,
-      fen: chess.fen(), pgn: chess.pgn(), san: chess.history(),
-      status: chess.isCheckmate() ? `Checkmate — ${chess.turn() === 'w' ? 'Black' : 'White'} wins` :
-        chess.isStalemate() ? 'Draw — stalemate' : chess.isDraw() ? 'Draw' :
-        chess.isCheck() ? `${chess.turn() === 'w' ? 'White' : 'Black'} in check` :
-        `${chess.turn() === 'w' ? 'White' : 'Black'} to move`,
-      result: chess.isCheckmate() ? (chess.turn() === 'w' ? '0-1' : '1-0') :
-        chess.isDraw() ? '1/2-1/2' : null,
-      turnStartedAt: Date.now(), updatedAt: Date.now()
-    };
-    publishState(next);
-    playMoveSound(soundEnabled && displayMode !== 'MINIMIZED', move.captured ? 'capture' : chess.isCheck() ? 'check' : 'move');
-    setNotice(`${move.san} played`);
-  }, [isOwner, publishState, soundEnabled, displayMode]);
-
-  const commitMove = useCallback((from: string, to: string, promotion?: string) => {
-    if (!snapshotRef.current || !isOwner) return;
-    const chess = gameRef.current;
-    try {
-      const move = chess.move({ from, to, ...(promotion ? { promotion } : {}) });
-      if (move) updateAfterMove(move);
-    } catch { setNotice('That move is not legal.'); }
-  }, [isOwner, updateAfterMove]);
-
-  const handleEngineMove = useCallback((uci: string) => {
-    commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]);
-  }, [commitMove]);
 
   const {
     engineStatus,
@@ -166,17 +117,14 @@ export default function App() {
   useEffect(() => {
     if (!snapshot || snapshot.mode !== 'computer' || !isOwner || snapshot.result) return;
     if (gameRef.current.turn() === 'b' && snapshot.blackId === 'STOCKFISH') {
-      const timer = window.setTimeout(() => { void playBestMove(snapshot); }, 350);
+      const timer = window.setTimeout(() => {
+        void playBestMove(snapshot);
+      }, 350);
       return () => window.clearTimeout(timer);
     }
   }, [snapshot, isOwner, playBestMove]);
 
-  const {
-    legalDests,
-    pendingPromotion,
-    requestMove,
-    choosePromotion,
-  } = useMoveController({
+  const { legalDests, pendingPromotion, requestMove, choosePromotion } = useMoveController({
     snapshot,
     snapshotRef,
     localColor,
@@ -188,17 +136,29 @@ export default function App() {
     setNotice,
   });
 
-
   const { startGame, sendAction, undo, exportPgn } = useGameActions({
-    snapshotRef, gameRef, participantsRef, drawOfferRef, drawOfferFromRef, handlersRef,
-    me, isOwner, ready, mode, clockMinutes, publishState, sendToOwner, setNotice, setDrawOffer, setDrawOfferFrom,
+    snapshotRef,
+    gameRef,
+    participantsRef,
+    drawOfferRef,
+    drawOfferFromRef,
+    me,
+    isOwner,
+    ready,
+    mode,
+    clockMinutes,
+    publishState,
+    broadcast,
+    sendToOwner,
+    setNotice,
+    setDrawOffer,
+    setDrawOfferFrom,
   });
 
   useEffect(() => {
     startGameRef.current = startGame;
     handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
   }, [startGame, installSnapshot, publishState, updateAfterMove, broadcast]);
-
 
   useFree4TalkSession({
     bridgeRef,
@@ -224,10 +184,10 @@ export default function App() {
     setDrawOfferFrom,
   });
 
-
   const recognizedOpening = useMemo(() => recognizeOpening(snapshot?.san || []), [snapshot?.san]);
 
-  const currentPlayerName = (id: string) => id === 'STOCKFISH' ? 'Stockfish' : id === me?.id ? 'You' : 'Room player';
+  const currentPlayerName = (id: string) =>
+    id === 'STOCKFISH' ? 'Stockfish' : id === me?.id ? 'You' : 'Room player';
   const whiteName = snapshot ? currentPlayerName(snapshot.whiteId) : 'White';
   const blackName = snapshot ? currentPlayerName(snapshot.blackId) : 'Black';
   const copyright = '© 2026 Hasib. All rights reserved.';
@@ -235,44 +195,102 @@ export default function App() {
   return (
     <main className={`app-shell ${displayMode === 'MINIMIZED' ? 'is-minimized' : ''}`}>
       <header className="topbar">
-        <div className="brand"><div className="brand-mark">♞</div><div><strong>Free4Talk Chess</strong><span>Play together. Speak together.</span></div></div>
-        <div className="connection"><i className={ready ? 'online' : ''} />{ready ? 'Room connected' : 'Connecting'}</div>
+        <div className="brand">
+          <div className="brand-mark">♞</div>
+          <div>
+            <strong>Free4Talk Chess</strong>
+            <span>Play together. Speak together.</span>
+          </div>
+        </div>
+        <div className="connection">
+          <i className={ready ? 'online' : ''} />
+          {ready ? 'Room connected' : 'Connecting'}
+        </div>
       </header>
 
       {displayMode === 'MINIMIZED' ? (
-        <section className="mini-state"><div className="mini-knight">♞</div><div><b>Free4Talk Chess</b><p>{snapshot?.status || 'Open the app to start a game'}</p></div></section>
+        <section className="mini-state">
+          <div className="mini-knight">♞</div>
+          <div>
+            <b>Free4Talk Chess</b>
+            <p>{snapshot?.status || 'Open the app to start a game'}</p>
+          </div>
+        </section>
       ) : (
         <div className="layout">
           <section className="play-area">
             <div className="game-toolbar">
-              <div><span className="eyebrow">ROOM GAME</span><h1>Chess Arena</h1></div>
-              <span className={`status-pill ${snapshot?.result ? 'finished' : ''}`}><i />{snapshot?.result ? 'Game finished' : snapshot ? (snapshot.whiteId === me?.id || snapshot.blackId === me?.id ? 'Live game' : 'Spectating') : 'Waiting room'}</span>
+              <div>
+                <span className="eyebrow">ROOM GAME</span>
+                <h1>Chess Arena</h1>
+              </div>
+              <span className={`status-pill ${snapshot?.result ? 'finished' : ''}`}>
+                <i />
+                {snapshot?.result
+                  ? 'Game finished'
+                  : snapshot
+                    ? snapshot.whiteId === me?.id || snapshot.blackId === me?.id
+                      ? 'Live game'
+                      : 'Spectating'
+                    : 'Waiting room'}
+              </span>
             </div>
 
-            <nav className="feature-tabs">{(['game','analysis','training','stats'] as const).map(tab => <button key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab === 'game' ? 'Play' : tab === 'analysis' ? 'Analysis' : tab === 'training' ? 'Training' : 'My stats'}</button>)}</nav>
-            {activeTab === 'game' && <GameBoardPanel
-              snapshot={snapshot}
-              whiteName={whiteName}
-              blackName={blackName}
-              displayedWhite={displayedWhite}
-              displayedBlack={displayedBlack}
-              sideToMove={sideToMove === 'b' ? 'b' : 'w'}
-              orientation={orientation}
-              playerColor={localColor}
-              legalDests={legalDests}
-              ready={ready}
-              ownerAvailable={ownerAvailable}
-              boardTheme={boardTheme}
-              soundEnabled={soundEnabled}
-              notice={notice}
-              onMove={requestMove}
-              onFlip={() => setOrientationOverride(orientation === 'white' ? 'black' : 'white')}
-              onBoardThemeChange={setBoardTheme}
-              onToggleSound={() => setSoundEnabled(value => !value)}
-            />}
-            {activeTab === 'analysis' && <section className="feature-panel"><span className="eyebrow">STOCKFISH LAB</span><h2>Position analysis</h2><p>Analyze the current board position with the local Stockfish engine.</p><button className="primary-button" onClick={() => void analyzePosition(snapshot?.fen || new Chess().fen())}>Analyze position</button><div className="analysis-result">{analysis}</div>{analysisBestMove && <div className="analysis-result"><b>Best move (UCI):</b> {analysisBestMove}</div>}<label className="field-label">AI strength · {skillLevel}/20</label><input type="range" min="0" max="20" value={skillLevel} onChange={e => setSkillLevel(Number(e.target.value))}/><p className="muted">The strength setting is used for new Stockfish turns. Analysis runs locally in your browser.</p></section>}
-            {activeTab === 'training' && <section className="feature-panel"><TrainingPanel /><div className="training-row"><b>Opening detected in current match</b><span>{recognizedOpening}</span></div></section>}
-            {activeTab === 'stats' && <section className="feature-panel"><span className="eyebrow">YOUR PROGRESS</span><h2>Chess statistics</h2><div className="stats-grid"><div><b>{rating}</b><span>Local rating</span></div><div><b>{record.wins}</b><span>Wins</span></div><div><b>{record.losses}</b><span>Losses</span></div><div><b>{record.draws}</b><span>Draws</span></div></div><h3>Recent games</h3>{record.games.length ? record.games.slice(0,8).map((game:any) => <div className="training-row" key={game.id}><b>{game.result}</b><span>{game.mode === 'computer' ? 'vs Stockfish' : 'Room game'} · {game.moves} moves · {new Date(game.date).toLocaleDateString()}</span></div>) : <p className="muted">Completed games will be recorded on this device.</p>}<p className="muted">Statistics and rating are stored locally in this browser, not as a Free4Talk account ranking.</p></section>}
+            <nav className="feature-tabs">
+              {(['game', 'analysis', 'training', 'stats'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  className={activeTab === tab ? 'active' : ''}
+                  onClick={() => setActiveTab(tab)}
+                >
+                  {tab === 'game'
+                    ? 'Play'
+                    : tab === 'analysis'
+                      ? 'Analysis'
+                      : tab === 'training'
+                        ? 'Training'
+                        : 'My stats'}
+                </button>
+              ))}
+            </nav>
+            {activeTab === 'game' && (
+              <GameBoardPanel
+                snapshot={snapshot}
+                whiteName={whiteName}
+                blackName={blackName}
+                displayedWhite={displayedWhite}
+                displayedBlack={displayedBlack}
+                sideToMove={sideToMove === 'b' ? 'b' : 'w'}
+                orientation={orientation}
+                playerColor={localColor}
+                legalDests={legalDests}
+                ready={ready}
+                ownerAvailable={ownerAvailable}
+                boardTheme={boardTheme}
+                soundEnabled={soundEnabled}
+                notice={notice}
+                onMove={requestMove}
+                onFlip={() => setOrientationOverride(orientation === 'white' ? 'black' : 'white')}
+                onBoardThemeChange={setBoardTheme}
+                onToggleSound={() => setSoundEnabled((value) => !value)}
+              />
+            )}
+            {activeTab !== 'game' && (
+              <FeatureTabs
+                activeTab={activeTab}
+                snapshot={snapshot}
+                analysis={analysis}
+                analysisBestMove={analysisBestMove}
+                skillLevel={skillLevel}
+                onAnalyze={(fen) => {
+                  void analyzePosition(fen);
+                }}
+                onSkillLevelChange={setSkillLevel}
+                recognizedOpening={recognizedOpening}
+                rating={rating}
+                record={record}
+              />
+            )}
           </section>
 
           <GameSidebar
@@ -297,15 +315,35 @@ export default function App() {
             onAction={sendAction}
             onUndo={undo}
             onExportPgn={exportPgn}
-            onCopyPgn={() => { if (snapshot?.pgn) void navigator.clipboard.writeText(snapshot.pgn); }}
+            onCopyPgn={() => {
+              if (snapshot?.pgn) void navigator.clipboard.writeText(snapshot.pgn);
+            }}
             onChatDraftChange={setChatDraft}
             onSendChat={sendChat}
           />
         </div>
       )}
 
-      {pendingPromotion && <div className="modal-backdrop"><div className="promotion-modal"><h3>Promote pawn</h3><p>Choose a piece for your pawn.</p><div className="promotion-options">{['q','r','b','n'].map((p, i) => <button key={p} onClick={() => choosePromotion(p)}>{['♛','♜','♝','♞'][i]}<small>{['Queen','Rook','Bishop','Knight'][i]}</small></button>)}</div></div></div>}
-      <footer>Free4Talk Chess <span>v{pkg.version}</span> <span>·</span> {pkg.author} <span>·</span> {copyright} <span>·</span> Legal moves · Live clocks · Stockfish · PGN export</footer>
+      {pendingPromotion && (
+        <div className="modal-backdrop">
+          <div className="promotion-modal">
+            <h3>Promote pawn</h3>
+            <p>Choose a piece for your pawn.</p>
+            <div className="promotion-options">
+              {['q', 'r', 'b', 'n'].map((p, i) => (
+                <button key={p} onClick={() => choosePromotion(p)}>
+                  {['♛', '♜', '♝', '♞'][i]}
+                  <small>{['Queen', 'Rook', 'Bishop', 'Knight'][i]}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      <footer>
+        Free4Talk Chess <span>v{pkg.version}</span> <span>·</span> {pkg.author} <span>·</span>{' '}
+        {copyright} <span>·</span> Legal moves · Live clocks · Stockfish · PGN export
+      </footer>
     </main>
   );
 }

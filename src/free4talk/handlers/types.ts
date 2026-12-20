@@ -1,0 +1,31 @@
+import type { Chess } from 'chess.js';
+import type { MutableRefObject } from 'react';
+import type { ChatEntry, GameSnapshot } from '../../chess/validation';
+import type { DisplayMode, Participant, Role, Free4TalkBridge } from '../protocol';
+import type { SessionHandlersRef } from '../sessionHandlers';
+
+export type Identity = { id: string; role: Role };
+export type RouterContext = {
+  bridge: Free4TalkBridge;
+  meRef: MutableRefObject<Identity | null>;
+  participantsRef: MutableRefObject<Participant[]>;
+  snapshotRef: MutableRefObject<GameSnapshot | null>;
+  gameRef: MutableRefObject<Chess>;
+  chatRef: MutableRefObject<ChatEntry[]>;
+  processedRequests: MutableRefObject<Set<string>>;
+  processedActions: MutableRefObject<Set<string>>;
+  drawOfferRef: MutableRefObject<boolean>;
+  drawOfferFromRef: MutableRefObject<string | null>;
+  handlersRef: SessionHandlersRef;
+  startGameRef: MutableRefObject<(opponentId?: string) => void>;
+  mergeIncomingChat: (entry: ChatEntry) => void;
+  mergeChatHistory: (entries: ChatEntry[]) => void;
+  setMe: (identity: Identity) => void;
+  setParticipants: (participants: Participant[]) => void;
+  setDisplayMode: (mode: DisplayMode) => void;
+  setReady: (ready: boolean) => void;
+  setNotice: (notice: string) => void;
+  setDrawOffer: (offered: boolean) => void;
+  setDrawOfferFrom: (id: string | null) => void;
+};
+export type SenderMessage = { sender: string; data: import('../../chess/validation').AppMessage };

@@ -6,6 +6,7 @@ const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const board = await readFile(new URL('../src/features/game/components/GameBoard.tsx', import.meta.url), 'utf8');
 const boardPanel = await readFile(new URL('../src/features/game/components/GameBoardPanel.tsx', import.meta.url), 'utf8');
 const sidebar = await readFile(new URL('../src/features/game/components/GameSidebar.tsx', import.meta.url), 'utf8');
+const featureTabs = await readFile(new URL('../src/features/game/components/FeatureTabs.tsx', import.meta.url), 'utf8');
 const stockfishHook = await readFile(new URL('../src/features/game/hooks/useStockfish.ts', import.meta.url), 'utf8');
 const clockHook = await readFile(new URL('../src/features/game/hooks/useGameClock.ts', import.meta.url), 'utf8');
 const statsHook = await readFile(new URL('../src/features/game/hooks/useLocalGameStats.ts', import.meta.url), 'utf8');
@@ -13,7 +14,17 @@ const chatHook = await readFile(new URL('../src/features/chat/hooks/useRoomChat.
 const moveHook = await readFile(new URL('../src/features/game/hooks/useMoveController.ts', import.meta.url), 'utf8');
 const opening = await readFile(new URL('../src/chess/opening.ts', import.meta.url), 'utf8');
 const actionsHook = await readFile(new URL('../src/features/game/hooks/useGameActions.ts', import.meta.url), 'utf8');
+const gameSessionHook = await readFile(new URL('../src/features/game/hooks/useGameSession.ts', import.meta.url), 'utf8');
 const sessionHook = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
+const messageRouter = await readFile(new URL('../src/free4talk/messageRouter.ts', import.meta.url), 'utf8');
+const hostMessages = await readFile(new URL('../src/free4talk/handlers/hostMessages.ts', import.meta.url), 'utf8');
+const syncMessages = await readFile(new URL('../src/free4talk/handlers/syncMessages.ts', import.meta.url), 'utf8');
+const moveMessages = await readFile(new URL('../src/free4talk/handlers/moveMessages.ts', import.meta.url), 'utf8');
+const gameActionMessages = await readFile(new URL('../src/free4talk/handlers/gameActionMessages.ts', import.meta.url), 'utf8');
+const chatMessages = await readFile(new URL('../src/free4talk/handlers/chatMessages.ts', import.meta.url), 'utf8');
+const noticeMessages = await readFile(new URL('../src/free4talk/handlers/noticeMessages.ts', import.meta.url), 'utf8');
+const routerTypes = await readFile(new URL('../src/free4talk/handlers/types.ts', import.meta.url), 'utf8');
+const sessionHandlers = await readFile(new URL('../src/free4talk/sessionHandlers.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
 
 test('application delegates Chessground rendering to the game feature', () => {
@@ -72,11 +83,12 @@ test('application delegates Free4Talk host lifecycle and inbound routing to the 
   assert.doesNotMatch(app, /bridge\.subscribe/);
   assert.doesNotMatch(app, /isAppMessage\(/);
   assert.match(sessionHook, /bridge\.ready\(\)/);
-  assert.match(sessionHook, /authorizeMoveRequest/);
-  assert.match(sessionHook, /authorizeGameAction/);
-  assert.match(sessionHook, /decideIncomingSnapshot/);
-  assert.match(sessionHook, /CHAT_HISTORY/);
-  assert.match(bridge, /event\.source !== window\.parent/);
+  assert.match(messageRouter, /handleMoveMessage/);
+  assert.match(messageRouter, /handleGameActionMessage/);
+  assert.match(syncMessages, /decideIncomingSnapshot/);
+  assert.match(syncMessages, /participantsRef\.current\.some/);
+  assert.match(hostMessages, /CHAT_HISTORY/);
+  assert.match(bridge, /event\.source !== this\.hostWindow\.parent/);
   assert.match(bridge, /event\.origin !== PARENT_ORIGIN/);
 });
 
@@ -110,4 +122,71 @@ test('opening recognition is a pure chess utility', () => {
   assert.doesNotMatch(app, /const openings:/);
   assert.match(opening, /export function recognizeOpening/);
   assert.match(opening, /Ruy López/);
+});
+
+
+test('application delegates analysis, training and statistics presentation to feature tabs', () => {
+  assert.match(app, /from '\.\/features\/game\/components\/FeatureTabs'/);
+  assert.match(app, /<FeatureTabs/);
+  assert.doesNotMatch(app, /activeTab === '(analysis|training|stats)'/);
+  assert.match(featureTabs, /Position analysis/);
+  assert.match(featureTabs, /<TrainingPanel/);
+  assert.match(featureTabs, /Chess statistics/);
+  assert.match(featureTabs, /record\.games\.slice\(0, 8\)/);
+});
+
+
+test('session and game action hooks use explicit handler contracts instead of any refs', () => {
+  assert.match(app, /useRef\(createSessionHandlers\(\)\)/);
+  assert.match(app, /handlersRef\.current = \{ installSnapshot, publishState, updateAfterMove, broadcast \}/);
+  assert.match(routerTypes, /handlersRef: SessionHandlersRef/);
+  assert.match(messageRouter, /data\?: unknown/);
+  assert.match(hostMessages, /message\.data\.filter\(isParticipant\)/);
+  assert.match(sessionHandlers, /export interface SessionHandlers/);
+  assert.match(sessionHandlers, /updateAfterMove: \(move: Move\) => void/);
+  assert.doesNotMatch(sessionHook, /\bany\b/);
+  assert.doesNotMatch(actionsHook, /handlersRef|\bany\b/);
+  assert.match(actionsHook, /broadcast: \(message: AppMessage\) => void/);
+  assert.match(bridge, /type Listener = \(message: unknown\) => void/);
+  assert.doesNotMatch(bridge, /\bany\b/);
+  assert.match(messageRouter, /isBridgeMessage/);
+});
+
+
+test('application delegates snapshot installation and authoritative move commits to useGameSession', () => {
+  assert.match(app, /useGameSession/);
+  assert.doesNotMatch(app, /const installSnapshot =/);
+  assert.doesNotMatch(app, /const publishState =/);
+  assert.doesNotMatch(app, /const updateAfterMove =/);
+  assert.doesNotMatch(app, /const commitMove =/);
+  assert.match(gameSessionHook, /isGameSnapshot/);
+  assert.match(gameSessionHook, /if \(!isOwner\) return/);
+  assert.match(gameSessionHook, /revision: Math\.max/);
+  assert.match(gameSessionHook, /chess\.undo\(\)/);
+  assert.match(gameSessionHook, /turnStartedAt/);
+  assert.match(gameSessionHook, /playMoveSound/);
+});
+
+
+test('inbound Free4Talk routing delegates protocol families to focused handlers', () => {
+  assert.match(sessionHook, /createFree4TalkMessageHandler/);
+  assert.doesNotMatch(sessionHook, /authorizeMoveRequest|authorizeGameAction|isAppMessage/);
+  assert.match(messageRouter, /message\.from/);
+  assert.match(messageRouter, /const incoming = \{ sender, data \}/);
+  assert.match(messageRouter, /handleHostMessage/);
+  assert.match(messageRouter, /handleSyncMessage/);
+  assert.match(messageRouter, /handleMoveMessage/);
+  assert.match(messageRouter, /handleGameActionMessage/);
+  assert.match(messageRouter, /handleChatMessage/);
+  assert.match(hostMessages, /message\.cmd === 'READY'/);
+  assert.match(syncMessages, /decideIncomingSnapshot/);
+  assert.match(moveMessages, /authorizeMoveRequest/);
+  assert.match(moveMessages, /senderId: sender/);
+  assert.match(gameActionMessages, /authorizeGameAction/);
+  assert.match(chatMessages, /participantsRef\.current\.some/);
+  assert.match(chatMessages, /participantsRef\.current\.find\(p => p\.id === sender\)\?\.role === 'OWNER'/);
+  assert.match(noticeMessages, /senderRole === 'OWNER'/);
+  assert.match(noticeMessages, /data\.revision === \(current\.revision \|\| 0\)/);
+  assert.match(noticeMessages, /data\.gameId === current\.gameId/);
+  assert.match(messageRouter, /handleNoticeMessage/);
 });

@@ -9,8 +9,8 @@ A browser-based chess app built for the **Free4Talk App Store External App ifram
 - Interactive Chessground board with real piece artwork, drag-and-drop and tap-to-move.
 - Standard chess rules through `chess.js`: legal moves, captures, castling, en passant, promotion, check, checkmate, stalemate and draws.
 - Free4Talk room multiplayer using the documented parent-window handshake and TCP app messages.
-- Revision-aware owner-side move and game-action authorization with duplicate/stale/unauthorized request rejection.
-- OWNER-authoritative game state: guest move requests are validated by the OWNER before broadcast.
+- Revision-aware owner-side move and game-action authorization with duplicate/stale/unauthorized request rejection, covered by deterministic two-peer simulations, late-join/reconnect recovery tests and behavioral Free4Talk bridge tests.
+- OWNER-authoritative game state: guest move requests are validated by the OWNER before broadcast. If the OWNER restarts without a recoverable game snapshot, guests are informed while their last-known board remains local and unconfirmed.
 - Room participant selection, spectator view, draw offer/accept, resignation, rematch and room chat.
 - Player clocks, move history, board orientation/themes, sound controls and PGN copy/download.
 - Local Stockfish 19 single-threaded WASM engine for computer play and position analysis.
@@ -74,7 +74,7 @@ The official App Store repository is authoritative for app requirements and host
 
 The bridge accepts host messages only when both `event.source === window.parent` and `event.origin === 'https://www.free4talk.com'`. It registers its listener before sending the one-time `{ cmd: 'READY' }` message and waits for the host's final `READY` before enabling room interactions. App-to-app messages use the documented `MESSAGE` envelope and TCP for reliable game state and moves.
 
-The Free4Talk OWNER is the only authority for room-game state. Guests send requests; the OWNER validates chess legality and broadcasts accepted snapshots. The app does not assume automatic owner transfer. Participant IDs are temporary room-scoped IDs, not account identities. Read [docs/FREE4TALK-INTEGRATION.md](docs/FREE4TALK-INTEGRATION.md) before changing this behavior.
+Inbound host, synchronization, move, game-action and chat messages are routed through focused, independently testable handlers. The Free4Talk OWNER is the only authority for room-game state. Guests send requests; the OWNER validates chess legality and broadcasts accepted snapshots. The app does not assume automatic owner transfer. Participant IDs are temporary room-scoped IDs, not account identities. Read [docs/FREE4TALK-INTEGRATION.md](docs/FREE4TALK-INTEGRATION.md) before changing this behavior.
 
 ## Architecture and roadmap
 

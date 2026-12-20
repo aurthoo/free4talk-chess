@@ -16,7 +16,7 @@ export type AppMessage =
   | { app: 'F4T_CHESS'; type: 'ACTION'; gameId: string; revision: number; requestId: string; action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH' }
   | { app: 'F4T_CHESS'; type: 'NOTICE'; gameId: string; revision: number; text: string; offerer: string }
   | { app: 'F4T_CHESS'; type: 'CHAT'; text: string; messageId: string; at: number }
-  | { app: 'F4T_CHESS'; type: 'CHAT_HISTORY'; entries: ChatEntry[] };
+  | { app: 'F4T_CHESS'; type: 'CHAT_HISTORY'; entries: ChatEntry[]; hasActiveGame?: boolean };
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, max = 256): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -47,7 +47,7 @@ export function isAppMessage(v: unknown): v is AppMessage {
     case 'REJECT': return str(v.gameId, 80) && str(v.requestId, 80) && str(v.reason, 80) && Number.isSafeInteger(v.revision) && Number(v.revision) >= 0;
     case 'NOTICE': return str(v.gameId, 80) && Number.isSafeInteger(v.revision) && Number(v.revision) >= 0 && str(v.text, 300) && str(v.offerer, 128);
     case 'CHAT': return str(v.text, 300) && str(v.messageId, 80) && num(v.at) && Number(v.at) >= 0;
-    case 'CHAT_HISTORY': return Array.isArray(v.entries) && v.entries.length <= 25 && v.entries.every(entry =>
+    case 'CHAT_HISTORY': return (v.hasActiveGame === undefined || typeof v.hasActiveGame === 'boolean') && Array.isArray(v.entries) && v.entries.length <= 25 && v.entries.every(entry =>
       record(entry) && str(entry.id, 80) && str(entry.from, 128) && str(entry.text, 300) && num(entry.at) && Number(entry.at) >= 0
     );
     default: return false;

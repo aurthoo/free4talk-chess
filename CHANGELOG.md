@@ -1,5 +1,16 @@
 ## Unreleased
 
+- Added an optional `hasActiveGame` field to OWNER chat-history sync responses. Guests now distinguish a restored game from an OWNER restart with no in-memory snapshot, receive a clear recovery notice, and retain their last-known board without treating it as authoritative. Added recovery and architecture regression coverage.
+
+- Improved guest recovery feedback when the original OWNER returns: the unavailable notice now transitions to an explicit synchronization state before requesting the latest authoritative snapshot. Extracted pure recovery policies and added tests for OWNER absence/return, participant-authorized state responses, bounded chat-history recovery, and stale/non-OWNER snapshot rejection.
+
+- Made the Free4Talk bridge accept an injectable host-window boundary while preserving the browser `window` default. Added behavioral fake-host tests against the production bridge for listener-before-READY ordering, one-time handshake, strict parent source/origin filtering, malformed events, host initialization order, TCP/UDP envelopes and cleanup.
+- Corrected the multi-ply peer simulation to assert the actual stale-revision rejection precedence when a replay arrives after the game revision has advanced.
+
+- Split inbound Free4Talk routing into focused host, synchronization, move, game-action, chat and notice/rejection handlers; `messageRouter.ts` is now a thin ordered dispatcher. Each handler owns its sender/role/revision authorization boundary, with architecture regression coverage. `useFree4TalkSession` remains responsible for bridge setup, READY and cleanup only.
+
+- Extracted validated snapshot installation, revisioned OWNER-authoritative state publication, move commits, clock settlement and move-result transitions into `features/game/hooks/useGameSession.ts`. Added architecture regression checks to keep game-session orchestration out of `App.tsx`.
+
 - Extracted Free4Talk host lifecycle and inbound message routing into `free4talk/useFree4TalkSession.ts`; the app now delegates handshake, participant updates, peer synchronization, move/action authorization and chat recovery routing to the session hook. Added architecture regression coverage for this boundary while retaining strict source/origin checks in the bridge.
 - Extracted the Chessground lifecycle into `features/game/components/GameBoard.tsx`, board presentation into `GameBoardPanel.tsx`, and match/sidebar UI into `GameSidebar.tsx`. Moved Stockfish, game-clock, local-statistics and chat orchestration into focused hooks, and extracted snapshot, audio and participant-name helpers.
 

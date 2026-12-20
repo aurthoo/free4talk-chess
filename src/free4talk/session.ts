@@ -1,4 +1,3 @@
-
 import type { ChatEntry } from '../chess/validation';
 
 export const MAX_CHAT_HISTORY = 25;
@@ -19,11 +18,7 @@ export type SnapshotSyncDecision =
   | { accepted: true }
   | { accepted: false; reason: 'untrusted-sender' | 'stale-snapshot' | 'invalid-timestamp' };
 
-/**
- * Gate snapshots at the peer boundary. A reconnect may install a newer
- * revision of the same game, or a genuinely newer game; delayed/replayed
- * snapshots must never roll the client backwards.
- */
+/** Gate snapshots so delayed/replayed state cannot roll a client backwards. */
 export function decideIncomingSnapshot<T extends SyncSnapshotMeta>(input: {
   senderIsOwner: boolean;
   current: T | null;
@@ -73,4 +68,61 @@ export function getAssignedPlayerColor(
   if (participantId === whiteId) return 'white';
   if (participantId === blackId) return 'black';
   return null;
+}
+
+export type GuestSyncRecovery = { ownerId: string | null; notice: string };
+
+/** Resolve guest recovery feedback without ever substituting another participant for the OWNER. */
+export function getGuestSyncRecovery(
+  participants: readonly SessionParticipant[],
+  hasLocalSnapshot: boolean,
+): GuestSyncRecovery {
+  const owner = participants.find(participant => participant.role === 'OWNER');
+  if (!owner) {
+    return {
+      ownerId: null,
+      notice: 'The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.',
+    };
+  }
+  return {
+    ownerId: owner.id,
+    notice: hasLocalSnapshot
+      ? 'The session OWNER is back. Synchronizing the latest game…'
+      : 'The session OWNER is back. Waiting for a game update…',
+  };
+}
+
+/** Explain an OWNER restart that has no in-memory game to restore; keep the guest snapshot untouched. */
+export function getOwnerSyncStatusNotice(hasActiveGame: boolean): string | null {
+  return hasActiveGame
+    ? null
+    : 'The OWNER has reconnected, but no active game was restored. Your last received board is kept locally; wait for the OWNER to start a new game.';
+}
+
+/** Build a bounded, participant-authorized OWNER response to a late-join/reconnect request. */
+export function createOwnerSyncResponse(input: {
+  senderId: string;
+  participants: readonly SessionParticipant[];
+  snapshot: import('../chess/validation').GameSnapshot | null;
+  chatHistory: readonly ChatEntry[];
+}): Array<{ recipient: string; message: import('../chess/validation').AppMessage }> {
+  const { senderId, participants, snapshot, chatHistory } = input;
+  if (!participants.some(participant => participant.id === senderId)) return [];
+  const responses: Array<{ recipient: string; message: import('../chess/validation').AppMessage }> = [];
+  if (snapshot) {
+    responses.push({
+      recipient: senderId,
+      message: { app: 'F4T_CHESS', type: 'STATE', snapshot },
+    });
+  }
+  responses.push({
+    recipient: senderId,
+    message: {
+      app: 'F4T_CHESS',
+      type: 'CHAT_HISTORY',
+      entries: chatHistory.slice(-MAX_CHAT_HISTORY),
+      hasActiveGame: snapshot !== null,
+    },
+  });
+  return responses;
 }

@@ -3,7 +3,7 @@ export type Role = 'OWNER' | 'GUEST';
 export type Participant = { id: string; role: Role };
 export type DisplayMode = 'NORMAL' | 'MINIMIZED';
 
-type Listener = (message: any) => void;
+type Listener = (message: unknown) => void;
 
 export class Free4TalkBridge {
   private listener: (event: MessageEvent) => void;
@@ -15,7 +15,7 @@ export class Free4TalkBridge {
     this.listener = (event: MessageEvent) => {
       if (event.source !== window.parent || event.origin !== PARENT_ORIGIN) return;
       const message = event.data;
-      if (!message || typeof message !== 'object' || typeof message.cmd !== 'string') return;
+      if (!message || typeof message !== 'object' || !('cmd' in message) || typeof message.cmd !== 'string') return;
       if (message.cmd === 'READY') this.hostReady = true;
       this.callbacks.forEach(callback => callback(message));
     };

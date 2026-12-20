@@ -12,7 +12,8 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/App.tsx` | Application composition and cross-feature orchestration; feature UI and integrations should live in focused modules. |
 | `src/features/game/components/GameBoard.tsx` | Owns the Chessground DOM node, board instance lifecycle, orientation, legal destinations and move callback wiring. |
 | `src/features/game/components/GameBoardPanel.tsx` | Composes player strips, clocks, board presentation, orientation/theme controls and sound toggle. |
-| `src/features/game/components/GameSidebar.tsx` | Renders match setup/actions, move history, room participants and chat controls. |\n| `src/features/game/components/FeatureTabs.tsx` | Renders analysis, training and device-local statistics tabs; receives engine and statistics state from the app orchestration layer. |
+| `src/features/game/components/GameSidebar.tsx` | Renders match setup/actions, move history, room participants and chat controls. |
+| `src/features/game/components/FeatureTabs.tsx` | Renders analysis, training and device-local statistics tabs; receives engine and statistics state from the app orchestration layer. |
 | `src/features/game/hooks/useStockfish.ts` | Owns Stockfish worker lifecycle, computer move requests and local position analysis. |
 | `src/features/game/hooks/useGameClock.ts` | Owns the display tick and OWNER-authoritative flag fall calculation. |
 | `src/features/game/hooks/useLocalGameStats.ts` | Owns device-local rating/history persistence and completed-game recording. |
@@ -25,7 +26,8 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/free4talk/participantName.ts` | Builds the host-provided participant-name iframe URL. |
 | `src/chess/constants.ts` | Shared standard-chess constants such as the initial FEN. |
 | `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
-| `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |\n| `src/free4talk/sessionHandlers.ts` | Defines the typed callback contract shared by the React app and Free4Talk session hook. |
+| `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |
+| `src/free4talk/sessionHandlers.ts` | Defines the typed callback contract shared by the React app and Free4Talk session hook. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
 | `src/features/TrainingPanel.tsx` | Training/puzzle UI. |
 | `public/engine/` | Same-origin Stockfish worker and WASM runtime. |

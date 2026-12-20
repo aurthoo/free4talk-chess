@@ -1,6 +1,7 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { Chess } from 'chess.js';
 import type { AppMessage, ChatEntry, GameSnapshot } from '../chess/validation';
+import type { SessionHandlersRef } from './sessionHandlers';
 import { isAppMessage } from '../chess/validation';
 import { authorizeGameAction, authorizeMoveRequest } from '../chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from '../chess/transitions';
@@ -8,18 +9,14 @@ import { decideIncomingSnapshot, MAX_CHAT_HISTORY } from './session';
 import { Free4TalkBridge, type DisplayMode, type Participant, type Role } from './protocol';
 
 type Identity = { id: string; role: Role };
-type BridgeMessage = {
-  cmd: string;
-  data?: any;
-  from?: string;
-};
+type BridgeMessage = { cmd: string; data?: unknown; from?: string };
 
-interface SessionHandlers {
-  installSnapshot: (snapshot: GameSnapshot) => void;
-  publishState: (snapshot: GameSnapshot) => void;
-  updateAfterMove: (move: ReturnType<Chess['move']>) => void;
-  broadcast: (message: AppMessage) => void;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isParticipant = (value: unknown): value is Participant =>
+  isRecord(value) && typeof value.id === 'string' &&
+  (value.role === 'OWNER' || value.role === 'GUEST');
 
 interface UseFree4TalkSessionOptions {
   bridgeRef: MutableRefObject<Free4TalkBridge | null>;
@@ -32,7 +29,7 @@ interface UseFree4TalkSessionOptions {
   processedActions: MutableRefObject<Set<string>>;
   drawOfferRef: MutableRefObject<boolean>;
   drawOfferFromRef: MutableRefObject<string | null>;
-  handlersRef: MutableRefObject<SessionHandlers | Record<string, never>>;
+  handlersRef: SessionHandlersRef;
   startGameRef: MutableRefObject<(opponentId?: string) => void>;
   mergeIncomingChat: (entry: ChatEntry) => void;
   mergeChatHistory: (entries: ChatEntry[]) => void;
@@ -61,15 +58,13 @@ export function useFree4TalkSession(options: UseFree4TalkSessionOptions) {
 
     const unsubscribe = bridge.subscribe((rawMessage: BridgeMessage) => {
       const message = rawMessage;
-      if (message.cmd === 'ME' && message.data && typeof message.data.id === 'string' &&
+      if (message.cmd === 'ME' && isRecord(message.data) && typeof message.data.id === 'string' &&
           (message.data.role === 'OWNER' || message.data.role === 'GUEST')) {
         const identity = { id: message.data.id, role: message.data.role as Role };
         meRef.current = identity;
         setMe(identity);
       } else if (message.cmd === 'PARTICIPANT_LIST' && Array.isArray(message.data)) {
-        const list = message.data.filter((participant: any) =>
-          participant && typeof participant.id === 'string' &&
-          (participant.role === 'OWNER' || participant.role === 'GUEST')) as Participant[];
+        const list = message.data.filter(isParticipant);
         participantsRef.current = list;
         setParticipants(list);
 

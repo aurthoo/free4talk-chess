@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type Move } from 'chess.js';
-import { Chessground } from '@lichess-org/chessground';
-import type { Api } from '@lichess-org/chessground/api';
-import type { Config } from '@lichess-org/chessground/config';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { StockfishEngine } from './chess/engine';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
 import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY, mergeChatEntries } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
+import GameBoard from './features/game/components/GameBoard';
 import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -49,8 +47,6 @@ function playMoveSound(enabled: boolean, kind: 'move' | 'capture' | 'check' = 'm
 
 export default function App() {
   const bridgeRef = useRef<Free4TalkBridge | null>(null);
-  const boardElement = useRef<HTMLDivElement>(null);
-  const boardApi = useRef<Api | null>(null);
   const engineRef = useRef<StockfishEngine | null>(null);
   const gameRef = useRef(new Chess());
   const snapshotRef = useRef<GameSnapshot | null>(null);
@@ -416,30 +412,7 @@ export default function App() {
     return () => { unsubscribe(); bridge.destroy(); };
   }, []);
 
-  useEffect(() => {
-    if (!boardElement.current) return;
-    const sideToMove = gameRef.current.turn() === 'w' ? 'white' : 'black';
-    const canMove = !!snapshot && !!localColor && localColor === sideToMove && !snapshot.result && ready && ownerAvailable;
-    const config: Config = {
-      fen: snapshot?.fen || START_FEN,
-      orientation,
-      coordinates: true,
-      animation: { enabled: true, duration: 180 },
-      movable: {
-        free: false,
-        color: canMove ? localColor : undefined,
-        dests: legalDests,
-        showDests: true
-      },
-      events: { move: (from, to) => requestMove(from, to) }
-    };
-    if (!boardApi.current) boardApi.current = Chessground(boardElement.current, config);
-    else boardApi.current.set(config);
-    boardElement.current.dataset.theme = boardTheme;
-    return () => { /* Keep board instance mounted between state updates. */ };
-  }, [snapshot, orientation, localColor, legalDests, requestMove, boardTheme, ready, ownerAvailable]);
-
-  useEffect(() => () => { boardApi.current?.destroy(); engineRef.current?.dispose(); }, []);
+  useEffect(() => () => { engineRef.current?.dispose(); }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick(Date.now()), 250);
@@ -583,7 +556,14 @@ export default function App() {
                 <div className="player-ident"><div className="avatar">♟</div><div><strong>{blackName}</strong><small>{snapshot?.blackId === 'STOCKFISH' ? 'Computer opponent' : 'Black'}</small></div></div>
                 <div className={`clock ${snapshot && sideToMove === 'b' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedBlack)}</div>
               </div>
-              <div className="board-frame"><div className="board" ref={boardElement} /></div>
+              <div className="board-frame"><GameBoard
+                fen={snapshot?.fen || START_FEN}
+                orientation={orientation}
+                legalDests={legalDests}
+                canMove={!!snapshot && !!localColor && localColor === (sideToMove === 'w' ? 'white' : 'black') && !snapshot.result && ready && ownerAvailable}
+                boardTheme={boardTheme}
+                onMove={requestMove}
+              /></div>
               <div className="player-strip">
                 <div className="player-ident"><div className="avatar white-avatar">♙</div><div><strong>{whiteName}</strong><small>White</small></div></div>
                 <div className={`clock ${snapshot && sideToMove === 'w' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedWhite)}</div>

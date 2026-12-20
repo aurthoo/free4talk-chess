@@ -5,7 +5,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { StockfishEngine } from './chess/engine';
-import { authorizeMoveRequest } from './chess/authority';
+import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import TrainingPanel from './features/TrainingPanel';
 import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
 
@@ -69,6 +69,8 @@ export default function App() {
   const [drawOffer, setDrawOffer] = useState(false);
   const [drawOfferFrom, setDrawOfferFrom] = useState<string | null>(null);
   const drawOfferRef = useRef(false);
+  const drawOfferFromRef = useRef<string | null>(null);
+  const processedActions = useRef(new Set<string>());
   const [tick, setTick] = useState(Date.now());
   const [boardTheme, setBoardTheme] = useState<'classic' | 'blue' | 'mono'>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -114,6 +116,7 @@ export default function App() {
       setSnapshot(next);
       setPendingPromotion(null);
       drawOfferRef.current = false;
+      drawOfferFromRef.current = null;
       setDrawOffer(false);
       setDrawOfferFrom(null);
       setNotice(next.result || next.status);
@@ -250,15 +253,15 @@ export default function App() {
         const whiteResigns = s.whiteId === me?.id;
         publishState({ ...s, result: whiteResigns ? '0-1' : '1-0', status: whiteResigns ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
       } else if (action === 'DRAW_OFFER') {
-        drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(me?.id || null);
+        drawOfferRef.current = true; drawOfferFromRef.current = me?.id || null; setDrawOffer(true); setDrawOfferFrom(me?.id || null);
         handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: me?.id });
         setNotice('Draw offer sent.');
       } else if (action === 'DRAW_ACCEPT') {
-        if (!drawOfferRef.current || drawOfferFrom === me?.id) return;
+        if (!drawOfferRef.current || drawOfferFromRef.current === me?.id) return;
         handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
       } else if (action === 'REMATCH') startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
     } else {
-      if (action === 'DRAW_ACCEPT') sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, action });
+      if (action === 'DRAW_ACCEPT') sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0, requestId: crypto.randomUUID(), action });
       else sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, action });
     }
   };
@@ -319,21 +322,34 @@ export default function App() {
             const move = gameRef.current.move({ from: data.from, to: data.to, ...(data.promotion ? { promotion: data.promotion } : {}) });
             if (move && gameRef.current.history().length === before + 1) handlersRef.current.updateAfterMove(move);
           } catch { /* Invalid guest moves are rejected silently. */ }
-        } else if (data.type === 'ACTION' && meRef.current?.role === 'OWNER' && snapshotRef.current && data.gameId === snapshotRef.current.gameId) {
+        } else if (data.type === 'ACTION' && meRef.current?.role === 'OWNER' && snapshotRef.current) {
           const s = snapshotRef.current;
-          if (sender !== s.whiteId && sender !== s.blackId) return;
-          if (s.result) return;
+          const decision = authorizeGameAction({
+            request: data, senderId: sender, whiteId: s.whiteId, blackId: s.blackId,
+            gameId: s.gameId, revision: s.revision || 0, gameFinished: !!s.result,
+            drawOfferFrom: drawOfferFromRef.current, processedRequestIds: processedActions.current
+          });
+          if (!decision.accepted) {
+            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
+              requestId: data.requestId, reason: decision.reason, revision: s.revision || 0 }, 'TCP');
+            return;
+          }
           if (data.action === 'RESIGN') {
             handlersRef.current.publishState({ ...s, result: sender === s.whiteId ? '0-1' : '1-0', status: sender === s.whiteId ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
           } else if (data.action === 'DRAW_OFFER') {
-            drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(sender);
+            drawOfferRef.current = true; drawOfferFromRef.current = sender; setDrawOffer(true); setDrawOfferFrom(sender);
             handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: sender });
-          } else if (data.action === 'DRAW_ACCEPT' && drawOfferRef.current && drawOfferFrom !== sender) {
+          } else if (data.action === 'DRAW_ACCEPT') {
             handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
-          } else if (data.action === 'REMATCH') startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
+          } else if (data.action === 'REMATCH') {
+            startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
+          }
         } else if (data.type === 'REJECT') {
-          setNotice(`Move request rejected: ${data.reason.replaceAll('-', ' ')}. Please sync and try again.`);
-        } else if (data.type === 'NOTICE') { drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(typeof data.offerer === 'string' ? data.offerer : sender); setNotice(data.text); }
+          setNotice(`Request rejected: ${data.reason.replaceAll('-', ' ')}. Please sync and try again.`);
+        } else if (data.type === 'NOTICE') {
+          const offerer = typeof data.offerer === 'string' ? data.offerer : sender;
+          drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer); setNotice(data.text);
+        }
         else if (data.type === 'CHAT' && typeof data.text === 'string' && typeof data.messageId === 'string') {
           if (!participantsRef.current.some(p => p.id === sender)) return;
           setChat(current => current.some(item => item.id === data.messageId) ? current : [...current, {

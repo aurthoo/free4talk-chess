@@ -487,8 +487,6 @@ export default function App() {
             engineStatus={engineStatus}
             chat={chat}
             chatDraft={chatDraft}
-            rating={rating}
-            record={record}
             recognizedOpening={recognizedOpening}
             onModeChange={setMode}
             onClockMinutesChange={setClockMinutes}

@@ -10,6 +10,8 @@ const stockfishHook = await readFile(new URL('../src/features/game/hooks/useStoc
 const clockHook = await readFile(new URL('../src/features/game/hooks/useGameClock.ts', import.meta.url), 'utf8');
 const statsHook = await readFile(new URL('../src/features/game/hooks/useLocalGameStats.ts', import.meta.url), 'utf8');
 const chatHook = await readFile(new URL('../src/features/chat/hooks/useRoomChat.ts', import.meta.url), 'utf8');
+const moveHook = await readFile(new URL('../src/features/game/hooks/useMoveController.ts', import.meta.url), 'utf8');
+const opening = await readFile(new URL('../src/chess/opening.ts', import.meta.url), 'utf8');
 const actionsHook = await readFile(new URL('../src/features/game/hooks/useGameActions.ts', import.meta.url), 'utf8');
 const sessionHook = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
@@ -89,4 +91,23 @@ test('application delegates game lifecycle actions to an OWNER-aware feature hoo
   assert.match(actionsHook, /sendToOwner/);
   assert.match(actionsHook, /canRequestRematch/);
   assert.match(actionsHook, /publishState/);
+});
+
+
+test('application delegates move selection and promotion to the move controller', () => {
+  assert.match(app, /useMoveController/);
+  assert.doesNotMatch(app, /const requestMove =/);
+  assert.doesNotMatch(app, /const choosePromotion =/);
+  assert.doesNotMatch(app, /const legalDests =/);
+  assert.match(moveHook, /localColor !== turnColor/);
+  assert.match(moveHook, /ownerAvailable/);
+  assert.match(moveHook, /MOVE_REQUEST/);
+  assert.match(moveHook, /promotion/);
+});
+
+test('opening recognition is a pure chess utility', () => {
+  assert.match(app, /recognizeOpening\(snapshot\?\.san/);
+  assert.doesNotMatch(app, /const openings:/);
+  assert.match(opening, /export function recognizeOpening/);
+  assert.match(opening, /Ruy López/);
 });

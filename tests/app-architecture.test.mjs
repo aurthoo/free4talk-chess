@@ -4,9 +4,10 @@ import { readFile } from 'node:fs/promises';
 
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const board = await readFile(new URL('../src/features/game/components/GameBoard.tsx', import.meta.url), 'utf8');
+const boardPanel = await readFile(new URL('../src/features/game/components/GameBoardPanel.tsx', import.meta.url), 'utf8');
 
 test('application delegates Chessground rendering to the game feature', () => {
-  assert.match(app, /from '\.\/features\/game\/components\/GameBoard'/);
+  assert.match(app, /from '\.\/features\/game\/components\/GameBoardPanel'/);
   assert.doesNotMatch(app, /from ['"]@lichess-org\/chessground/);
   assert.doesNotMatch(app, /Chessground\(/);
 });
@@ -20,4 +21,11 @@ test('game board owns and disposes its Chessground instance', () => {
 test('manual orientation does not change the assigned player's movable color', () => {
   assert.match(board, /orientation,\s*playerColor/);
   assert.match(board, /color:\s*canMove\s*\?\s*playerColor\s*\|\|\s*undefined/);
+});
+
+test('game board panel keeps player color independent from visual orientation', () => {
+  assert.match(boardPanel, /playerColor:\s*'white'\s*\|\s*'black'\s*\|\s*null/);
+  assert.match(boardPanel, /orientation,\s*playerColor/);
+  assert.match(boardPanel, /playerColor\s*===\s*\(sideToMove\s*===\s*'w'\s*\?\s*'white'\s*:\s*'black'\)/);
+  assert.match(boardPanel, /<GameBoard/);
 });

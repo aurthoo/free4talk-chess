@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
 import { START_FEN } from '../../../chess/constants';
 import type { AppMessage, GameSnapshot } from '../../../chess/validation';
@@ -21,6 +21,8 @@ export function useMoveController({
   commitMove, sendToOwner, setNotice,
 }: UseMoveControllerOptions) {
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
+
+  useEffect(() => { setPendingPromotion(null); }, [snapshot?.gameId, snapshot?.revision]);
 
   const legalDests = useMemo(() => {
     const chess = new Chess(snapshot?.fen || START_FEN);
@@ -79,7 +81,7 @@ export function useMoveController({
       app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: current.gameId,
       revision: current.revision || 0, from, to, promotion: piece, requestId: crypto.randomUUID(),
     });
-  }, [ready, ownerAvailable, pendingPromotion, snapshotRef, isOwner, commitMove, sendToOwner, setNotice]);
+  }, [ready, ownerAvailable, pendingPromotion, snapshotRef, isOwner, commitMove, sendToOwner, setNotice, setPendingPromotion]);
 
   return { legalDests, pendingPromotion, setPendingPromotion, requestMove, choosePromotion };
 }

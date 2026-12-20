@@ -12,6 +12,13 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/App.tsx` | Application composition and cross-feature orchestration; feature UI and integrations should live in focused modules. |
 | `src/features/game/components/GameBoard.tsx` | Owns the Chessground DOM node, board instance lifecycle, orientation, legal destinations and move callback wiring. |
 | `src/features/game/components/GameBoardPanel.tsx` | Composes player strips, clocks, board presentation, orientation/theme controls and sound toggle. |
+| `src/features/game/hooks/useStockfish.ts` | Owns Stockfish worker lifecycle, computer move requests and local position analysis. |
+| `src/features/game/hooks/useGameClock.ts` | Owns the display tick and OWNER-authoritative flag fall calculation. |
+| `src/features/game/hooks/useLocalGameStats.ts` | Owns device-local rating/history persistence and completed-game recording. |
+| `src/features/chat/hooks/useRoomChat.ts` | Owns bounded chat draft/history state, live sends and reconnect-history merging. |
+| `src/chess/snapshot.ts` | Creates the initial typed game snapshot. |
+| `src/features/game/utils/playMoveSound.ts` | Plays optional local move/capture/check audio. |
+| `src/free4talk/participantName.ts` | Builds the host-provided participant-name iframe URL. |
 | `src/chess/constants.ts` | Shared standard-chess constants such as the initial FEN. |
 | `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
@@ -21,7 +28,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 
 ## Frontend boundaries
 
-`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles or large feature-specific presentation trees. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
+`App.tsx` coordinates application state and feature workflows; it should not own third-party widget lifecycles, persistence, clocks, engine orchestration, chat state, or large feature-specific presentation trees. Stockfish, game clocks, local statistics, and room chat are isolated behind feature hooks. `GameBoard` encapsulates the Chessground instance and destroys it on unmount. Keep chess rules and move authorization in pure `src/chess/` modules, and keep Free4Talk transport in `src/free4talk/`.
 
 ## Multiplayer authority
 

@@ -1,0 +1,41 @@
+# Architecture
+
+## Runtime
+
+The application is a Vite + React + TypeScript single-page app built into static assets for GitHub Pages and loaded inside a Free4Talk iframe. `vite.config.ts` uses a relative base so built assets resolve from a repository subpath. `index.html` is the required app entry point; `icon.png` is the App Store icon (48 × 48 PNG).
+
+## Main modules
+
+| Path | Responsibility |
+|---|---|
+| `src/main.tsx` | React entry point and Chessground CSS imports. |
+| `src/App.tsx` | Current application composition, game/session UI, owner/guest flow, clocks, chat, analysis and local stats. |
+| `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
+| `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
+| `src/features/TrainingPanel.tsx` | Training/puzzle UI. |
+| `public/engine/` | Same-origin Stockfish worker and WASM runtime. |
+| `tests/` | Node built-in test runner coverage for chess rules and protocol contract invariants. |
+
+## Multiplayer authority
+
+Free4Talk's OWNER role is the session authority. The owner validates every guest move against the current game position and publishes the next authoritative snapshot. A guest should render the latest accepted snapshot and submit requests; it must not locally promote its own unverified position to shared state. Snapshot revisions are used to order state updates. The app must handle an absent OWNER gracefully because Free4Talk does not promise automatic ownership transfer.
+
+The current rules implementation is standard chess through `chess.js`. Do not route variant positions through standard `chess.js` validation. Variant support requires a separate rules adapter and a versioned snapshot format.
+
+## State and persistence
+
+Room/session identity is supplied by Free4Talk and is temporary. Browser-local rating and game records are local-device convenience data, not verified Free4Talk accounts, global ratings, or cross-device profiles. Do not persist participant IDs as user identities.
+
+## Engine
+
+Stockfish runs in a same-origin Web Worker using the single-threaded WASM distribution. This avoids relying on cross-origin isolation headers that GitHub Pages/Free4Talk may not provide. Engine analysis is advisory; it must never be trusted to validate multiplayer moves.
+
+## Data flow
+
+1. Construct the bridge and register its listener.
+2. Send the app's one-time `READY` notification.
+3. Receive `ME`, participant list, display mode, then host `READY`.
+4. Enable room interactions only after host `READY`.
+5. Guests send action requests over Free4Talk `MESSAGE`/`TCP`.
+6. Owner checks sender, turn, game status, request validity and rules legality.
+7. Owner publishes a versioned state snapshot; peers install it.

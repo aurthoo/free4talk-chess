@@ -137,7 +137,7 @@ test('application delegates analysis, training and statistics presentation to fe
 test('session and game action hooks use explicit handler contracts instead of any refs', () => {
   assert.match(app, /useRef\(createSessionHandlers\(\)\)/);
   assert.match(app, /handlersRef\.current = \{ installSnapshot, publishState, updateAfterMove, broadcast \}/);
-  assert.match(messageRouter, /handlersRef: SessionHandlersRef/);
+  assert.match(routerTypes, /handlersRef: SessionHandlersRef/);
   assert.match(messageRouter, /data\?: unknown/);
   assert.match(messageRouter, /message\.data\.filter\(isParticipant\)/);
   assert.match(sessionHandlers, /export interface SessionHandlers/);

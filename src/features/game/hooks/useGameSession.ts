@@ -60,10 +60,9 @@ export function useGameSession(options: UseGameSessionOptions) {
     installSnapshot(restored);
     if (snapshotRef.current?.gameId !== restored.gameId) return false;
     saveOwnerSnapshot(currentOwnerId, restored);
-    broadcast({ app: 'F4T_CHESS', type: 'STATE', snapshot: restored });
     setNotice('Your last room game was restored on this device. The clock resumes from its saved remaining time.');
     return true;
-  }, [snapshotRef, installSnapshot, broadcast, setNotice]);
+  }, [snapshotRef, installSnapshot, setNotice]);
 
   const publishState = useCallback((next: GameSnapshot) => {
     if (!isOwner) return;

@@ -17,6 +17,11 @@ const actionsHook = await readFile(new URL('../src/features/game/hooks/useGameAc
 const gameSessionHook = await readFile(new URL('../src/features/game/hooks/useGameSession.ts', import.meta.url), 'utf8');
 const sessionHook = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
 const messageRouter = await readFile(new URL('../src/free4talk/messageRouter.ts', import.meta.url), 'utf8');
+const hostMessages = await readFile(new URL('../src/free4talk/handlers/hostMessages.ts', import.meta.url), 'utf8');
+const syncMessages = await readFile(new URL('../src/free4talk/handlers/syncMessages.ts', import.meta.url), 'utf8');
+const moveMessages = await readFile(new URL('../src/free4talk/handlers/moveMessages.ts', import.meta.url), 'utf8');
+const gameActionMessages = await readFile(new URL('../src/free4talk/handlers/gameActionMessages.ts', import.meta.url), 'utf8');
+const chatMessages = await readFile(new URL('../src/free4talk/handlers/chatMessages.ts', import.meta.url), 'utf8');
 const sessionHandlers = await readFile(new URL('../src/free4talk/sessionHandlers.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
 
@@ -160,11 +165,21 @@ test('application delegates snapshot installation and authoritative move commits
 });
 
 
-test('inbound Free4Talk routing is isolated from bridge lifecycle', () => {
+test('inbound Free4Talk routing delegates protocol families to focused handlers', () => {
   assert.match(sessionHook, /createFree4TalkMessageHandler/);
   assert.doesNotMatch(sessionHook, /authorizeMoveRequest|authorizeGameAction|isAppMessage/);
   assert.match(messageRouter, /message\\.from/);
-  assert.match(messageRouter, /senderId: sender/);
-  assert.match(messageRouter, /senderRole !== 'OWNER'/);
-  assert.match(messageRouter, /participantsRef\\.current\\.some/);
+  assert.match(messageRouter, /const incoming = \{ sender, data \}/);
+  assert.match(messageRouter, /handleHostMessage/);
+  assert.match(messageRouter, /handleSyncMessage/);
+  assert.match(messageRouter, /handleMoveMessage/);
+  assert.match(messageRouter, /handleGameActionMessage/);
+  assert.match(messageRouter, /handleChatMessage/);
+  assert.match(hostMessages, /message\.cmd === 'READY'/);
+  assert.match(syncMessages, /decideIncomingSnapshot/);
+  assert.match(moveMessages, /authorizeMoveRequest/);
+  assert.match(moveMessages, /senderId: sender/);
+  assert.match(gameActionMessages, /authorizeGameAction/);
+  assert.match(chatMessages, /participantsRef\.current\.some/);
+  assert.match(chatMessages, /participantsRef\.current\.find\(p => p\.id === sender\)\?\.role === 'OWNER'/);
 });

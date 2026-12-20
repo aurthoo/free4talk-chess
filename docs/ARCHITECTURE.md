@@ -28,8 +28,8 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/free4talk/protocol.ts` | Injectable strict-origin `postMessage` bridge and documented host transport envelope; the production default remains the browser window. |
 | `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |
 | `src/free4talk/messageRouter.ts` | Thin ordered dispatcher that validates the outer envelope and delegates each message family. |
-| `src/free4talk/handlers/hostMessages.ts` | Handles host identity, participant list, display mode and READY events. |
-| `src/free4talk/handlers/syncMessages.ts` | Handles HELLO/SYNC_REQUEST and OWNER-authorized revision-gated snapshots. |
+| `src/free4talk/handlers/hostMessages.ts` | Handles host identity, participant list, display mode and READY events, including the guest's explicit OWNER-return recovery state. |
+| `src/free4talk/handlers/syncMessages.ts` | Handles HELLO/SYNC_REQUEST, bounded OWNER chat/state recovery and OWNER-authorized revision-gated snapshots. |
 | `src/free4talk/handlers/moveMessages.ts` | Owns OWNER-side sender, turn, revision, replay and chess-legality checks for guest moves. |
 | `src/free4talk/handlers/gameActionMessages.ts` | Owns OWNER-side authorization and transitions for resignation, draw and rematch actions. |
 | `src/free4talk/handlers/chatMessages.ts` | Owns participant-gated live chat and OWNER-only chat-history ingestion. |\n| `src/free4talk/handlers/noticeMessages.ts` | Owns OWNER-only rejection/notice handling, game/revision matching and draw-offer identity validation. |

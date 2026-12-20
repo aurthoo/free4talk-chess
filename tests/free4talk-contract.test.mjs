@@ -5,7 +5,6 @@ import { readFile } from 'node:fs/promises';
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
 const session = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
 const router = await readFile(new URL('../src/free4talk/messageRouter.ts', import.meta.url), 'utf8');
-const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const gameSession = await readFile(new URL('../src/features/game/hooks/useGameSession.ts', import.meta.url), 'utf8');
 
 test('bridge pins the documented Free4Talk parent origin', () => {

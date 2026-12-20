@@ -66,4 +66,4 @@ Use two separate Free4Talk accounts in the same room. Enable Developer Mode by a
 
 ## Architecture extraction checks
 
-The architecture regression suite verifies that `App.tsx` delegates move selection and promotion to `useMoveController`, that guest moves remain OWNER-routed and local turn/color checks are retained, and that opening recognition remains a pure utility. The opening utility has direct tests for recognized, incomplete and unknown lines.
+The architecture regression suite verifies that `App.tsx` delegates analysis, training and statistics presentation to `FeatureTabs`, and delegates move selection and promotion to `useMoveController`, that guest moves remain OWNER-routed and local turn/color checks are retained, and that opening recognition remains a pure utility. The opening utility has direct tests for recognized, incomplete and unknown lines.

@@ -37,10 +37,13 @@ Use two separate Free4Talk accounts in the same room. Enable Developer Mode by a
 - [ ] Captures, castling, en passant, promotion, checkmate and draw rules work from both player perspectives.
 - [ ] Draw offer/acceptance, resignation, rematch and undo follow owner-authoritative rules.
 - [ ] Forged draw notices from guests, non-player offerers, wrong games and stale revisions are ignored.
-- [ ] Late app join receives the OWNER's current state when no local game exists.\n- [ ] Reconnect accepts only a newer revision for the same game or a newer game timestamp; duplicate, delayed and replayed snapshots cannot roll state backwards.
+- [ ] Late app join receives the OWNER's current state when no local game exists.
+- [ ] Reconnect accepts only a newer revision for the same game or a newer game timestamp; duplicate, delayed and replayed snapshots cannot roll state backwards.
 - [ ] OWNER closing the app does not silently elect competing owners; guests see a clear unavailable/waiting state and cannot submit moves/actions until the original OWNER returns.
 - [ ] Spectators cannot submit moves or player-only actions.
-- [ ] Chat messages are bounded, rendered as text (not HTML), and delivered to intended participants.\n- [ ] A late join/reconnect receives the OWNER's bounded chat history; repeated live/history delivery does not duplicate messages.\n- [ ] Non-OWNER chat-history responses and malformed/oversized history payloads are ignored.
+- [ ] Chat messages are bounded, rendered as text (not HTML), and delivered to intended participants.
+- [ ] A late join/reconnect receives the OWNER's bounded chat history; repeated live/history delivery does not duplicate messages.
+- [ ] Non-OWNER chat-history responses and malformed/oversized history payloads are ignored.
 - [ ] `MINIMIZED` mutes all app audio; returning to `NORMAL` restores user-enabled audio only.
 - [ ] PGN copy/download works and exported PGN reopens in a standard chess viewer.
 - [ ] Stockfish worker and WASM load from the deployed GitHub Pages subpath.

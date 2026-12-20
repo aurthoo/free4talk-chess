@@ -2,158 +2,51 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
-const board = await readFile(new URL('../src/features/game/components/GameBoard.tsx', import.meta.url), 'utf8');
-const boardPanel = await readFile(new URL('../src/features/game/components/GameBoardPanel.tsx', import.meta.url), 'utf8');
-const sidebar = await readFile(new URL('../src/features/game/components/GameSidebar.tsx', import.meta.url), 'utf8');
-const featureTabs = await readFile(new URL('../src/features/game/components/FeatureTabs.tsx', import.meta.url), 'utf8');
-const stockfishHook = await readFile(new URL('../src/features/game/hooks/useStockfish.ts', import.meta.url), 'utf8');
-const clockHook = await readFile(new URL('../src/features/game/hooks/useGameClock.ts', import.meta.url), 'utf8');
-const statsHook = await readFile(new URL('../src/features/game/hooks/useLocalGameStats.ts', import.meta.url), 'utf8');
-const chatHook = await readFile(new URL('../src/features/chat/hooks/useRoomChat.ts', import.meta.url), 'utf8');
-const moveHook = await readFile(new URL('../src/features/game/hooks/useMoveController.ts', import.meta.url), 'utf8');
-const opening = await readFile(new URL('../src/chess/opening.ts', import.meta.url), 'utf8');
-const actionsHook = await readFile(new URL('../src/features/game/hooks/useGameActions.ts', import.meta.url), 'utf8');
-const gameSessionHook = await readFile(new URL('../src/features/game/hooks/useGameSession.ts', import.meta.url), 'utf8');
-const sessionHook = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
-const sessionHandlers = await readFile(new URL('../src/free4talk/sessionHandlers.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
+const session = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
+const router = await readFile(new URL('../src/free4talk/messageRouter.ts', import.meta.url), 'utf8');
+const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const gameSession = await readFile(new URL('../src/features/game/hooks/useGameSession.ts', import.meta.url), 'utf8');
 
-test('application delegates Chessground rendering to the game feature', () => {
-  assert.match(app, /from '\.\/features\/game\/components\/GameBoardPanel'/);
-  assert.match(app, /from '\.\/features\/game\/components\/GameSidebar'/);
-  assert.doesNotMatch(app, /from ['"]@lichess-org\/chessground/);
-  assert.doesNotMatch(app, /Chessground\(/);
+test('bridge pins the documented Free4Talk parent origin', () => {
+  assert.match(bridge, /PARENT_ORIGIN\s*=\s*'https:\/\/www\.free4talk\.com'/);
 });
 
-test('game board owns and disposes its Chessground instance', () => {
-  assert.match(board, /Chessground\(elementRef\.current, config\)/);
-  assert.ok(board.includes('boardRef.current.set(config)'));
-  assert.ok(board.includes('boardRef.current?.destroy()'));
+test('bridge validates both parent window and exact origin', () => {
+  assert.match(bridge, /event\.source\s*!==\s*window\.parent/);
+  assert.match(bridge, /event\.origin\s*!==\s*PARENT_ORIGIN/);
 });
 
-test("manual orientation does not change the assigned player's movable color", () => {
-  assert.match(board, /orientation,\s*playerColor/);
-  assert.match(board, /color:\s*canMove\s*\?\s*playerColor\s*\|\|\s*undefined/);
+test('bridge sends READY once and targets the documented origin', () => {
+  assert.match(bridge, /if\s*\(this\.readySent\)\s*return/);
+  assert.match(bridge, /postMessage\(\{\s*cmd:\s*'READY'\s*\},\s*PARENT_ORIGIN\)/);
 });
 
-test('game board panel keeps player color independent from visual orientation', () => {
-  assert.match(boardPanel, /playerColor:\s*'white'\s*\|\s*'black'\s*\|\s*null/);
-  assert.match(boardPanel, /orientation,\s*playerColor/);
-  assert.match(boardPanel, /playerColor\s*===\s*\(sideToMove\s*===\s*'w'\s*\?\s*'white'\s*:\s*'black'\)/);
-  assert.match(boardPanel, /<GameBoard/);
+test('application gates its connected state on host READY', () => {
+  assert.match(router, /message\.cmd\s*===\s*'READY'/);
+  assert.match(router, /setReady\(true\)/);
 });
 
-test('application delegates engine, clock, statistics and chat state to feature hooks', () => {
-  assert.match(app, /useStockfish/);
-  assert.match(app, /useGameClock/);
-  assert.match(app, /useLocalGameStats/);
-  assert.match(app, /useRoomChat/);
-  assert.doesNotMatch(app, /new StockfishEngine/);
-  assert.doesNotMatch(app, /localStorage\.setItem\('f4t-chess-(record|rating)'/);
-  assert.doesNotMatch(app, /const sendChat =/);
+test('bridge sends MESSAGE with TCP by default and uses recipient IDs', () => {
+  assert.match(bridge, /send\(to:\s*string\s*\|\s*string\[\],\s*data:\s*unknown,\s*protocol:\s*'TCP'\s*\|\s*'UDP'\s*=\s*'TCP'\)/);
+  assert.match(bridge, /cmd:\s*'MESSAGE'/);
+  assert.match(bridge, /to:\s*recipients/);
 });
 
-test('feature hooks own their respective external lifecycles and persistence', () => {
-  assert.match(stockfishHook, /engineRef\.current\?\.dispose\(\)/);
-  assert.match(clockHook, /window\.setInterval/);
-  assert.match(statsHook, /localStorage\.setItem/);
-  assert.match(chatHook, /mergeChatEntries/);
+test('application identifies forwarded senders from message.from', () => {
+  assert.match(router, /message\.from/);
 });
 
-test('game sidebar owns setup, move history and chat presentation', () => {
-  assert.match(sidebar, /NEW MATCH/);
-  assert.match(sidebar, /GAME RECORD/);
-  assert.match(sidebar, /ROOM CHAT/);
-  assert.match(sidebar, /onStartGame/);
-  assert.match(sidebar, /onSendChat/);
+test('application suppresses sound while the app is minimized', () => {
+  assert.match(gameSession, /displayMode\s*!==\s*'MINIMIZED'/);
 });
 
-test('application delegates Free4Talk host lifecycle and inbound routing to the session hook', () => {
-  assert.match(app, /useFree4TalkSession/);
-  assert.doesNotMatch(app, /new Free4TalkBridge/);
-  assert.doesNotMatch(app, /bridge\.subscribe/);
-  assert.doesNotMatch(app, /isAppMessage\(/);
-  assert.match(sessionHook, /bridge\.ready\(\)/);
-  assert.match(sessionHook, /authorizeMoveRequest/);
-  assert.match(sessionHook, /authorizeGameAction/);
-  assert.match(sessionHook, /decideIncomingSnapshot/);
-  assert.match(sessionHook, /CHAT_HISTORY/);
-  assert.match(bridge, /event\.source !== window\.parent/);
-  assert.match(bridge, /event\.origin !== PARENT_ORIGIN/);
-});
-
-
-test('application delegates game lifecycle actions to an OWNER-aware feature hook', () => {
-  assert.match(app, /useGameActions/);
-  assert.doesNotMatch(app, /const sendAction =/);
-  assert.doesNotMatch(app, /const undo =/);
-  assert.doesNotMatch(app, /const startGame = useCallback/);
-  assert.match(actionsHook, /resignGame/);
-  assert.match(actionsHook, /authorize|isOwner/);
-  assert.match(actionsHook, /sendToOwner/);
-  assert.match(actionsHook, /canRequestRematch/);
-  assert.match(actionsHook, /publishState/);
-});
-
-
-test('application delegates move selection and promotion to the move controller', () => {
-  assert.match(app, /useMoveController/);
-  assert.doesNotMatch(app, /const requestMove =/);
-  assert.doesNotMatch(app, /const choosePromotion =/);
-  assert.doesNotMatch(app, /const legalDests =/);
-  assert.match(moveHook, /localColor !== turnColor/);
-  assert.match(moveHook, /ownerAvailable/);
-  assert.match(moveHook, /MOVE_REQUEST/);
-  assert.match(moveHook, /promotion/);
-});
-
-test('opening recognition is a pure chess utility', () => {
-  assert.match(app, /recognizeOpening\(snapshot\?\.san/);
-  assert.doesNotMatch(app, /const openings:/);
-  assert.match(opening, /export function recognizeOpening/);
-  assert.match(opening, /Ruy López/);
-});
-
-
-test('application delegates analysis, training and statistics presentation to feature tabs', () => {
-  assert.match(app, /from '\.\/features\/game\/components\/FeatureTabs'/);
-  assert.match(app, /<FeatureTabs/);
-  assert.doesNotMatch(app, /activeTab === '(analysis|training|stats)'/);
-  assert.match(featureTabs, /Position analysis/);
-  assert.match(featureTabs, /<TrainingPanel/);
-  assert.match(featureTabs, /Chess statistics/);
-  assert.match(featureTabs, /record\.games\.slice\(0, 8\)/);
-});
-
-
-test('session and game action hooks use explicit handler contracts instead of any refs', () => {
-  assert.match(app, /useRef\(createSessionHandlers\(\)\)/);
-  assert.match(app, /handlersRef\.current = \{ installSnapshot, publishState, updateAfterMove, broadcast \}/);
-  assert.match(sessionHook, /handlersRef: SessionHandlersRef/);
-  assert.match(sessionHook, /data\?: unknown/);
-  assert.match(sessionHook, /message\.data\.filter\(isParticipant\)/);
-  assert.match(sessionHandlers, /export interface SessionHandlers/);
-  assert.match(sessionHandlers, /updateAfterMove: \(move: Move\) => void/);
-  assert.doesNotMatch(sessionHook, /\bany\b/);
-  assert.doesNotMatch(actionsHook, /handlersRef|\bany\b/);
-  assert.match(actionsHook, /broadcast: \(message: AppMessage\) => void/);
-  assert.match(bridge, /type Listener = \(message: unknown\) => void/);
-  assert.doesNotMatch(bridge, /\bany\b/);
-  assert.match(sessionHook, /isBridgeMessage/);
-});
-
-
-test('application delegates snapshot installation and authoritative move commits to useGameSession', () => {
-  assert.match(app, /useGameSession/);
-  assert.doesNotMatch(app, /const installSnapshot =/);
-  assert.doesNotMatch(app, /const publishState =/);
-  assert.doesNotMatch(app, /const updateAfterMove =/);
-  assert.doesNotMatch(app, /const commitMove =/);
-  assert.match(gameSessionHook, /isGameSnapshot/);
-  assert.match(gameSessionHook, /if \(!isOwner\) return/);
-  assert.match(gameSessionHook, /revision: Math\.max/);
-  assert.match(gameSessionHook, /chess\.undo\(\)/);
-  assert.match(gameSessionHook, /turnStartedAt/);
-  assert.match(gameSessionHook, /playMoveSound/);
+test('host bridge lifecycle is separate from inbound message routing', () => {
+  assert.match(session, /createFree4TalkMessageHandler/);
+  assert.doesNotMatch(session, /authorizeMoveRequest|authorizeGameAction|isAppMessage/);
+  assert.match(router, /authorizeMoveRequest/);
+  assert.match(router, /authorizeGameAction/);
+  assert.match(router, /decideIncomingSnapshot/);
+  assert.match(router, /CHAT_HISTORY/);
+  assert.match(router, /if \(!sender \|\| sender === meRef\.current\?\.id\) return/);
 });

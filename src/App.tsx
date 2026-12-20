@@ -76,18 +76,6 @@ export default function App() {
   const handlersRef = useRef<any>({});
   const startGameRef = useRef<(opponentId?: string) => void>(() => {});
 
-  const {
-    engineStatus,
-    analysis,
-    analysisBestMove,
-    skillLevel,
-    setSkillLevel,
-    playBestMove,
-    analyzePosition,
-  } = useStockfish({
-    onBestMove: uci => commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]),
-  });
-
   const isOwner = me?.role === 'OWNER';
   const ownerAvailable = isSessionOwnerAvailable(me?.role || null, participants);
   const roomGuests = participants.filter(p => p.role === 'GUEST');
@@ -186,6 +174,18 @@ export default function App() {
       if (move) updateAfterMove(move);
     } catch { setNotice('That move is not legal.'); }
   }, [isOwner, updateAfterMove]);
+
+  const {
+    engineStatus,
+    analysis,
+    analysisBestMove,
+    skillLevel,
+    setSkillLevel,
+    playBestMove,
+    analyzePosition,
+  } = useStockfish({
+    onBestMove: uci => commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]),
+  });
 
   const requestMove = useCallback((from: string, to: string) => {
     if (!ready || !ownerAvailable) { setNotice('The session OWNER is unavailable. Your move has not been sent.'); return; }
@@ -446,28 +446,6 @@ export default function App() {
     });
   };
 
-  const analyzePosition = async () => {
-    const fen = snapshot?.fen || new Chess().fen();
-    try {
-      setAnalysis('Starting Stockfish analysis…'); setAnalysisBestMove('');
-      engineRef.current?.stop();
-      if (!engineRef.current) engineRef.current = new StockfishEngine();
-      await engineRef.current.start();
-      let stopListening = () => {};
-      stopListening = engineRef.current.onLine(line => {
-        if (line.info.startsWith('info') && line.info.includes(' score ')) {
-          const score = line.info.match(/score (cp|mate) (-?\d+)/);
-          if (score) {
-            const value = score[1] === 'mate' ? `Mate in ${score[2]}` : `${(Number(score[2]) / 100).toFixed(2)} pawns`;
-            setAnalysis(`Engine evaluation: ${value} · ${line.info.match(/depth (\d+)/)?.[1] || '?'} ply depth`);
-          }
-        }
-        if (line.bestMove) { setAnalysisBestMove(line.bestMove); stopListening(); }
-      });
-      engineRef.current.command(`position fen ${fen}`);
-      engineRef.current.command('go depth 15');
-    } catch { setAnalysis('Stockfish could not start. Check the deployed engine worker and WASM files.'); }
-  };
 
   useEffect(() => {
     if (!snapshot?.result || recordedGames.current.has(snapshot.gameId)) return;

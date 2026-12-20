@@ -176,3 +176,77 @@ test('the Black guest can make a legal move after the White owner opens', () => 
   assert.deepEqual(ownerChess.history(), ['e4', 'e5']);
   assert.deepEqual(guestChess.history(), []); // A FEN snapshot synchronizes position, not local move history.
 });
+
+
+test('two-peer sequence converges across White and Black turns with replay and spectator rejection', () => {
+  const initialChess = new Chess();
+  const initial = {
+    version: 1, gameId: 'two-ply-game', fen: initialChess.fen(), pgn: '', san: [],
+    status: 'White to move', result: null, whiteId: 'owner-1', blackId: 'guest-1',
+    mode: 'room', initialSeconds: 300, whiteMs: 300000, blackMs: 300000,
+    turnStartedAt: 1000, paused: false, updatedAt: 1000, revision: 0,
+  };
+  const ownerChess = new Chess(initial.fen);
+  let ownerState = initial;
+  let guestState = initial;
+  const processed = new Set();
+
+  const publishOwnerMove = (from, to, revision, updatedAt) => {
+    const move = ownerChess.move({ from, to });
+    ownerState = {
+      ...ownerState,
+      fen: ownerChess.fen(),
+      pgn: ownerChess.pgn(),
+      san: ownerChess.history(),
+      status: ownerChess.turn() === 'w' ? 'White to move' : 'Black to move',
+      revision,
+      updatedAt,
+      turnStartedAt: updatedAt,
+    };
+    assert.equal(isGameSnapshot(ownerState), true);
+    const sync = decideIncomingSnapshot({ senderIsOwner: true, current: guestState, incoming: ownerState });
+    assert.deepEqual(sync, { accepted: true });
+    guestState = { ...ownerState };
+    return move;
+  };
+
+  assert.equal(publishOwnerMove('e2', 'e4', 1, 2000).san, 'e4');
+  assert.equal(guestState.fen, ownerChess.fen());
+
+  const blackRequest = {
+    gameId: initial.gameId, revision: 1, requestId: 'black-e7e5', from: 'e7', to: 'e5',
+  };
+  assert.deepEqual(authorizeMoveRequest({
+    request: blackRequest, senderId: 'guest-1', expectedPlayerId: 'guest-1',
+    gameId: initial.gameId, revision: ownerState.revision, gameFinished: false,
+    processedRequestIds: processed,
+  }), { accepted: true });
+  assert.equal(ownerChess.move({ from: blackRequest.from, to: blackRequest.to }).san, 'e5');
+  ownerState = {
+    ...ownerState, fen: ownerChess.fen(), pgn: ownerChess.pgn(), san: ownerChess.history(),
+    status: 'White to move', revision: 2, updatedAt: 3000, turnStartedAt: 3000,
+  };
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true, current: guestState, incoming: ownerState,
+  }), { accepted: true });
+  guestState = { ...ownerState };
+
+  assert.equal(publishOwnerMove('g1', 'f3', 3, 4000).san, 'Nf3');
+  assert.deepEqual(ownerState.san, ['e4', 'e5', 'Nf3']);
+  assert.deepEqual(guestState, ownerState);
+  assert.equal(guestState.fen, ownerChess.fen());
+
+  assert.deepEqual(authorizeMoveRequest({
+    request: blackRequest, senderId: 'guest-1', expectedPlayerId: 'guest-1',
+    gameId: initial.gameId, revision: 3, gameFinished: false, processedRequestIds: processed,
+  }), { accepted: false, reason: 'duplicate-request' });
+  assert.deepEqual(authorizeMoveRequest({
+    request: { ...blackRequest, requestId: 'spectator-attempt' },
+    senderId: 'spectator-1', expectedPlayerId: 'owner-1', gameId: initial.gameId,
+    revision: 3, gameFinished: false, processedRequestIds: processed,
+  }), { accepted: false, reason: 'out-of-turn' });
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: false, current: guestState,
+    incoming: { ...ownerState, revision: 4, updatedAt: 5000 },
+  }), { accepted: false, reason: 'untrusted-sender' });
+});

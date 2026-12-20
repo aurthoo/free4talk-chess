@@ -22,6 +22,7 @@ const syncMessages = await readFile(new URL('../src/free4talk/handlers/syncMessa
 const moveMessages = await readFile(new URL('../src/free4talk/handlers/moveMessages.ts', import.meta.url), 'utf8');
 const gameActionMessages = await readFile(new URL('../src/free4talk/handlers/gameActionMessages.ts', import.meta.url), 'utf8');
 const chatMessages = await readFile(new URL('../src/free4talk/handlers/chatMessages.ts', import.meta.url), 'utf8');
+const noticeMessages = await readFile(new URL('../src/free4talk/handlers/noticeMessages.ts', import.meta.url), 'utf8');
 const routerTypes = await readFile(new URL('../src/free4talk/handlers/types.ts', import.meta.url), 'utf8');
 const sessionHandlers = await readFile(new URL('../src/free4talk/sessionHandlers.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
@@ -184,4 +185,8 @@ test('inbound Free4Talk routing delegates protocol families to focused handlers'
   assert.match(gameActionMessages, /authorizeGameAction/);
   assert.match(chatMessages, /participantsRef\.current\.some/);
   assert.match(chatMessages, /participantsRef\.current\.find\(p => p\.id === sender\)\?\.role === 'OWNER'/);
+  assert.match(noticeMessages, /senderRole === 'OWNER'/);
+  assert.match(noticeMessages, /data\.revision === \(current\.revision \|\| 0\)/);
+  assert.match(noticeMessages, /data\.gameId === current\.gameId/);
+  assert.match(messageRouter, /handleNoticeMessage/);
 });

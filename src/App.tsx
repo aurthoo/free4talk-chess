@@ -175,6 +175,10 @@ export default function App() {
     } catch { setNotice('That move is not legal.'); }
   }, [isOwner, updateAfterMove]);
 
+  const handleEngineMove = useCallback((uci: string) => {
+    commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]);
+  }, [commitMove]);
+
   const {
     engineStatus,
     analysis,
@@ -183,9 +187,15 @@ export default function App() {
     setSkillLevel,
     playBestMove,
     analyzePosition,
-  } = useStockfish({
-    onBestMove: uci => commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]),
-  });
+  } = useStockfish({ onBestMove: handleEngineMove });
+
+  useEffect(() => {
+    if (!snapshot || snapshot.mode !== 'computer' || !isOwner || snapshot.result) return;
+    if (gameRef.current.turn() === 'b' && snapshot.blackId === 'STOCKFISH') {
+      const timer = window.setTimeout(() => { void playBestMove(snapshot); }, 350);
+      return () => window.clearTimeout(timer);
+    }
+  }, [snapshot, isOwner, playBestMove]);
 
   const requestMove = useCallback((from: string, to: string) => {
     if (!ready || !ownerAvailable) { setNotice('The session OWNER is unavailable. Your move has not been sent.'); return; }

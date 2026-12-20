@@ -7,6 +7,7 @@ import type { Square } from 'chess.js';
 interface GameBoardProps {
   fen: string;
   orientation: 'white' | 'black';
+  playerColor: 'white' | 'black' | null;
   legalDests: Map<Square, Square[]>;
   canMove: boolean;
   boardTheme: 'classic' | 'blue' | 'mono';
@@ -16,6 +17,7 @@ interface GameBoardProps {
 export default function GameBoard({
   fen,
   orientation,
+  playerColor,
   legalDests,
   canMove,
   boardTheme,
@@ -34,7 +36,7 @@ export default function GameBoard({
       animation: { enabled: true, duration: 180 },
       movable: {
         free: false,
-        color: canMove ? orientation : undefined,
+        color: canMove ? playerColor || undefined : undefined,
         dests: legalDests,
         showDests: true,
       },

@@ -83,5 +83,5 @@ export function useMoveController({
     });
   }, [ready, ownerAvailable, pendingPromotion, snapshotRef, isOwner, commitMove, sendToOwner, setNotice, setPendingPromotion]);
 
-  return { legalDests, pendingPromotion, setPendingPromotion, requestMove, choosePromotion };
+  return { legalDests, pendingPromotion, requestMove, choosePromotion };
 }

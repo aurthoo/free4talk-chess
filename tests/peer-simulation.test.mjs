@@ -37,3 +37,47 @@ test('owner and guest converge after an authorized guest resignation; replay is 
   assert.equal(guestState.result, '1-0');
   assert.equal(guestState.revision, 1);
 });
+
+import { decideIncomingSnapshot } from '../src/free4talk/session.ts';
+
+test('late join accepts the OWNER current snapshot when no local game exists', () => {
+  const current = null;
+  const incoming = {
+    gameId: 'live-game', revision: 7, updatedAt: 7000,
+    fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+  };
+  assert.deepEqual(decideIncomingSnapshot({ senderIsOwner: true, current, incoming }), { accepted: true });
+});
+
+test('reconnect accepts a newer revision and rejects duplicate or delayed state', () => {
+  const current = { gameId: 'live-game', revision: 8, updatedAt: 8000 };
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true, current, incoming: { gameId: 'live-game', revision: 9, updatedAt: 9000 },
+  }), { accepted: true });
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true, current, incoming: { gameId: 'live-game', revision: 8, updatedAt: 8000 },
+  }), { accepted: false, reason: 'stale-snapshot' });
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true, current, incoming: { gameId: 'live-game', revision: 7, updatedAt: 7000 },
+  }), { accepted: false, reason: 'stale-snapshot' });
+});
+
+test('a newer game can replace the previous game, but an old game replay cannot', () => {
+  const current = { gameId: 'new-game', revision: 0, updatedAt: 20000 };
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true, current, incoming: { gameId: 'next-game', revision: 0, updatedAt: 21000 },
+  }), { accepted: true });
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true, current, incoming: { gameId: 'old-game', revision: 99, updatedAt: 19000 },
+  }), { accepted: false, reason: 'stale-snapshot' });
+});
+
+test('snapshot sync rejects non-OWNER senders and invalid timestamps', () => {
+  const current = { gameId: 'live-game', revision: 1, updatedAt: 1000 };
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: false, current, incoming: { gameId: 'live-game', revision: 2, updatedAt: 2000 },
+  }), { accepted: false, reason: 'untrusted-sender' });
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true, current, incoming: { gameId: 'live-game', revision: 2, updatedAt: Number.NaN },
+  }), { accepted: false, reason: 'invalid-timestamp' });
+});

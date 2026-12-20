@@ -19,6 +19,8 @@ test('validates message variants and rejects unknown message types', () => {
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'STATE', snapshot }), true);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: 'g', from: 'e2', to: 'e4', requestId: 'r1', revision: 0 }), true);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: 'g', from: 'e2', to: 'e4', promotion: 'king', requestId: 'r1', revision: 0 }), false);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'ACTION', gameId: 'g', revision: 0, requestId: 'a1', action: 'RESIGN' }), true);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'ACTION', gameId: 'g', action: 'RESIGN' }), false);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'UNRECOGNIZED' }), false);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'CHAT', text: 'x'.repeat(301), messageId: 'm', at: 1 }), false);
 });

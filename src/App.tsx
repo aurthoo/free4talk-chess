@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Chess, type Square, type Move } from 'chess.js';
-import { START_FEN } from './chess/constants';
+import { Chess, type Move } from 'chess.js';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
@@ -13,6 +12,8 @@ import { useRoomChat } from './features/chat/hooks/useRoomChat';
 import { useGameClock } from './features/game/hooks/useGameClock';
 import { useFree4TalkSession } from './free4talk/useFree4TalkSession';
 import { useGameActions } from './features/game/hooks/useGameActions';
+import { useMoveController } from './features/game/hooks/useMoveController';
+import { recognizeOpening } from './chess/opening';
 import { isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
 
 
@@ -31,7 +32,6 @@ export default function App() {
   const [mode, setMode] = useState<GameMode>('room');
   const [clockMinutes, setClockMinutes] = useState(5);
   const [orientationOverride, setOrientationOverride] = useState<'white' | 'black' | null>(null);
-  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
   const [drawOffer, setDrawOffer] = useState(false);
   const [drawOfferFrom, setDrawOfferFrom] = useState<string | null>(null);
   const drawOfferRef = useRef(false);
@@ -140,18 +140,6 @@ export default function App() {
     setNotice(`${move.san} played`);
   }, [isOwner, publishState, soundEnabled, displayMode]);
 
-  const legalDests = useMemo(() => {
-    const chess = new Chess(snapshot?.fen || START_FEN);
-    const map = new Map<Square, Square[]>();
-    chess.board().forEach((row, r) => row.forEach((piece, c) => {
-      if (!piece) return;
-      const square = `${'abcdefgh'[c]}${8-r}` as Square;
-      const moves = chess.moves({ square, verbose: true }) as Move[];
-      if (moves.length) map.set(square, moves.map(m => m.to));
-    }));
-    return map;
-  }, [snapshot?.fen]);
-
   const commitMove = useCallback((from: string, to: string, promotion?: string) => {
     if (!snapshotRef.current || !isOwner) return;
     const chess = gameRef.current;
@@ -183,39 +171,24 @@ export default function App() {
     }
   }, [snapshot, isOwner, playBestMove]);
 
-  const requestMove = useCallback((from: string, to: string) => {
-    if (!ready || !ownerAvailable) { setNotice('The session OWNER is unavailable. Your move has not been sent.'); return; }
-    if (!snapshotRef.current || snapshotRef.current.result) return;
-    const chess = new Chess(snapshotRef.current.fen);
-    const turnColor = chess.turn() === 'w' ? 'white' : 'black';
-    if (!localColor || localColor !== turnColor) {
-      setNotice(`It is ${turnColor === 'white' ? 'White' : 'Black'}'s turn. You are ${localColor || 'spectating'}.`);
-      return;
-    }
-    const choices = (chess.moves({ square: from as Square, verbose: true }) as Move[]).filter(m => m.to === to);
-    if (!choices.length) { setNotice('That move is not legal in the current position.'); return; }
-    if (choices.some(m => m.promotion)) {
-      setPendingPromotion({ from, to });
-      return;
-    }
-    if (isOwner) commitMove(from, to);
-    else sendToOwner({
-      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0,
-      from, to, requestId: crypto.randomUUID()
-    });
-  }, [commitMove, isOwner, sendToOwner, ready, ownerAvailable, localColor]);
+  const {
+    legalDests,
+    pendingPromotion,
+    setPendingPromotion,
+    requestMove,
+    choosePromotion,
+  } = useMoveController({
+    snapshot,
+    snapshotRef,
+    localColor,
+    ready,
+    ownerAvailable,
+    isOwner,
+    commitMove,
+    sendToOwner,
+    setNotice,
+  });
 
-  const choosePromotion = (piece: string) => {
-    if (!ready || !ownerAvailable) { setPendingPromotion(null); setNotice('The session OWNER is unavailable. Your move has not been sent.'); return; }
-    if (!pendingPromotion || !snapshotRef.current) return;
-    const { from, to } = pendingPromotion;
-    setPendingPromotion(null);
-    if (isOwner) commitMove(from, to, piece);
-    else sendToOwner({
-      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0,
-      from, to, promotion: piece, requestId: crypto.randomUUID()
-    });
-  };
 
   const { startGame, sendAction, undo, exportPgn } = useGameActions({
     snapshotRef, gameRef, participantsRef, drawOfferRef, drawOfferFromRef, handlersRef,
@@ -253,16 +226,7 @@ export default function App() {
   });
 
 
-  const recognizedOpening = useMemo(() => {
-    const moves = (snapshot?.san || []).slice(0, 6).join(' ');
-    const openings: [string, string][] = [
-      ['e4 e5 Nf3 Nc6 Bb5', 'Ruy López'], ['e4 e5 Nf3 Nc6 Bc4', 'Italian Game'],
-      ['e4 c5', 'Sicilian Defence'], ['d4 d5 c4', "Queen's Gambit"],
-      ['e4 e6', 'French Defence'], ['e4 c6', 'Caro-Kann Defence'],
-      ['d4 Nf6 c4 g6', 'King’s Indian Defence']
-    ];
-    return openings.find(([prefix]) => moves.startsWith(prefix))?.[1] || (moves ? 'Opening not identified yet' : 'Waiting for the first moves');
-  }, [snapshot?.san]);
+  const recognizedOpening = useMemo(() => recognizeOpening(snapshot?.san || []), [snapshot?.san]);
 
   const currentPlayerName = (id: string) => id === 'STOCKFISH' ? 'Stockfish' : id === me?.id ? 'You' : 'Room player';
   const whiteName = snapshot ? currentPlayerName(snapshot.whiteId) : 'White';

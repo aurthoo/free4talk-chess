@@ -10,7 +10,7 @@ A browser-based chess app built for the **Free4Talk App Store External App ifram
 - Standard chess rules through `chess.js`: legal moves, captures, castling, en passant, promotion, check, checkmate, stalemate and draws.
 - Free4Talk room multiplayer using the documented parent-window handshake and TCP app messages.
 - Revision-aware owner-side move and game-action authorization with duplicate/stale/unauthorized request rejection, covered by deterministic two-peer simulations, late-join/reconnect recovery tests and behavioral Free4Talk bridge tests.
-- OWNER-authoritative game state: guest move requests are validated by the OWNER before broadcast.
+- OWNER-authoritative game state: guest move requests are validated by the OWNER before broadcast. If the OWNER restarts without a recoverable game snapshot, guests are informed while their last-known board remains local and unconfirmed.
 - Room participant selection, spectator view, draw offer/accept, resignation, rematch and room chat.
 - Player clocks, move history, board orientation/themes, sound controls and PGN copy/download.
 - Local Stockfish 19 single-threaded WASM engine for computer play and position analysis.

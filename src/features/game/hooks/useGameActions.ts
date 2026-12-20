@@ -12,13 +12,13 @@ interface UseGameActionsOptions {
   participantsRef: MutableRefObject<Participant[]>;
   drawOfferRef: MutableRefObject<boolean>;
   drawOfferFromRef: MutableRefObject<string | null>;
-  handlersRef: MutableRefObject<any>;
   me: Identity | null;
   isOwner: boolean;
   ready: boolean;
   mode: GameMode;
   clockMinutes: number;
   publishState: (snapshot: GameSnapshot) => void;
+  broadcast: (message: AppMessage) => void;
   sendToOwner: (message: AppMessage) => void;
   setNotice: (notice: string) => void;
   setDrawOffer: (offered: boolean) => void;
@@ -26,8 +26,8 @@ interface UseGameActionsOptions {
 }
 /** Owns user-triggered game lifecycle actions while preserving OWNER authority. */
 export function useGameActions(options: UseGameActionsOptions) {
-  const { snapshotRef, gameRef, participantsRef, drawOfferRef, drawOfferFromRef, handlersRef,
-    me, isOwner, ready, mode, clockMinutes, publishState, sendToOwner, setNotice, setDrawOffer, setDrawOfferFrom } = options;
+  const { snapshotRef, gameRef, participantsRef, drawOfferRef, drawOfferFromRef,
+    me, isOwner, ready, mode, clockMinutes, publishState, broadcast, sendToOwner, setNotice, setDrawOffer, setDrawOfferFrom } = options;
 
   const startGame = useCallback((opponentId?: string) => {
     if (!ready || !isOwner || !me) return;
@@ -61,12 +61,12 @@ export function useGameActions(options: UseGameActionsOptions) {
         drawOfferFromRef.current = offerer;
         setDrawOffer(true);
         setDrawOfferFrom(offerer);
-        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: snapshot.gameId,
+        broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: snapshot.gameId,
           revision: snapshot.revision || 0, text: 'Your opponent offers a draw.', offerer });
         setNotice('Draw offer sent.');
       } else if (action === 'DRAW_ACCEPT') {
         const next = acceptDraw(snapshot, me.id, drawOfferFromRef.current, Date.now());
-        if (next) handlersRef.current.publishState(next);
+        if (next) publishState(next);
       } else if (action === 'REMATCH' && canRequestRematch(snapshot, me.id)) {
         startGame(snapshot.mode === 'room' ? snapshot.blackId : undefined);
       }
@@ -75,7 +75,7 @@ export function useGameActions(options: UseGameActionsOptions) {
         revision: snapshot.revision || 0, requestId: crypto.randomUUID(), action });
     }
   }, [ready, isOwner, me, participantsRef, snapshotRef, setNotice, publishState, drawOfferFromRef,
-    drawOfferRef, setDrawOffer, setDrawOfferFrom, handlersRef, startGame, sendToOwner]);
+    drawOfferRef, setDrawOffer, setDrawOfferFrom, broadcast, startGame, sendToOwner]);
 
   const undo = useCallback(() => {
     const snapshot = snapshotRef.current;

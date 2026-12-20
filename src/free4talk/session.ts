@@ -60,3 +60,17 @@ export function isSessionOwnerAvailable(
 ): boolean {
   return currentRole === 'OWNER' || participants.some((participant) => participant.role === 'OWNER');
 }
+
+export type PlayerColor = 'white' | 'black';
+
+/** Resolve a participant's assigned side; spectators have no player color. */
+export function getAssignedPlayerColor(
+  whiteId: string,
+  blackId: string,
+  participantId: string | null | undefined,
+): PlayerColor | null {
+  if (!participantId) return null;
+  if (participantId === whiteId) return 'white';
+  if (participantId === blackId) return 'black';
+  return null;
+}

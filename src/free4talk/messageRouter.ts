@@ -10,6 +10,7 @@ import { handleMoveMessage } from './handlers/moveMessages';
 import { handleGameActionMessage } from './handlers/gameActionMessages';
 import { handleChatMessage } from './handlers/chatMessages';
 import type { Identity, RouterContext } from './handlers/types';
+import { handleNoticeMessage } from './handlers/noticeMessages';
 
 export type { Identity } from './handlers/types';
 
@@ -43,26 +44,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isBridgeMessage = (value: unknown): value is BridgeMessage =>
   isRecord(value) && typeof value.cmd === 'string';
 
-function handleOwnerNotice(context: RouterContext, sender: string, data: Extract<import('../chess/validation').AppMessage, {type:'NOTICE'}>) {
-  const current = context.snapshotRef.current;
-  const senderRole = context.participantsRef.current.find(p => p.id === sender)?.role;
-  const validOfferer = !!current && (data.offerer === current.whiteId || data.offerer === current.blackId);
-  if (senderRole !== 'OWNER' || !current || data.gameId !== current.gameId ||
-      data.revision !== (current.revision || 0) || !validOfferer) return;
-  context.drawOfferRef.current = true;
-  context.drawOfferFromRef.current = data.offerer;
-  context.setDrawOffer(true);
-  context.setDrawOfferFrom(data.offerer);
-  context.setNotice(data.text);
-}
-
-function handleReject(context: RouterContext, sender: string, data: Extract<import('../chess/validation').AppMessage, {type:'REJECT'}>) {
-  const current = context.snapshotRef.current;
-  if (context.participantsRef.current.find(p => p.id === sender)?.role !== 'OWNER' ||
-      !current || data.gameId !== current.gameId) return;
-  context.setNotice(`Request rejected: ${data.reason.replace(/-/g, ' ')}. Please sync and try again.`);
-}
-
 /** Thin, ordered dispatcher. Each protocol family owns its own authorization boundary. */
 export function createFree4TalkMessageHandler(options: UseFree4TalkSessionOptions, bridge: Free4TalkBridge) {
   const context: RouterContext = { ...options, bridge };
@@ -79,8 +60,7 @@ export function createFree4TalkMessageHandler(options: UseFree4TalkSessionOption
     if (handleSyncMessage(context, incoming)) return;
     if (handleMoveMessage(context, incoming)) return;
     if (handleGameActionMessage(context, incoming)) return;
-    if (data.type === 'REJECT') { handleReject(context, sender, data); return; }
-    if (data.type === 'NOTICE') { handleOwnerNotice(context, sender, data); return; }
+    if (handleNoticeMessage(context, incoming)) return;
     handleChatMessage(context, incoming);
   };
 }

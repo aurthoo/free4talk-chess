@@ -81,9 +81,10 @@ export default function App() {
     updateAfterMove,
     commitMove,
     handleEngineMove,
+    restoreOwnerSnapshot,
   } = useGameSession({
     snapshotRef, gameRef, setSnapshot, setNotice, drawOfferRef, drawOfferFromRef,
-    setDrawOffer, setDrawOfferFrom, isOwner, soundEnabled, displayMode, broadcast,
+    setDrawOffer, setDrawOfferFrom, isOwner, soundEnabled, displayMode, broadcast, ownerId: me?.id || null,
   });
 
   const { sideToMove, displayedWhite, displayedBlack } = useGameClock({
@@ -136,8 +137,8 @@ export default function App() {
 
   useEffect(() => {
     startGameRef.current = startGame;
-    handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
-  }, [startGame, installSnapshot, publishState, updateAfterMove, broadcast]);
+    handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast, restoreOwnerSnapshot };
+  }, [startGame, installSnapshot, publishState, updateAfterMove, broadcast, restoreOwnerSnapshot]);
 
 
   useFree4TalkSession({

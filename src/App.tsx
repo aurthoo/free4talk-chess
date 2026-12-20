@@ -331,6 +331,8 @@ export default function App() {
           } else if (data.action === 'DRAW_ACCEPT' && drawOfferRef.current && drawOfferFrom !== sender) {
             handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
           } else if (data.action === 'REMATCH') startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
+        } else if (data.type === 'REJECT') {
+          setNotice(`Move request rejected: ${data.reason.replaceAll('-', ' ')}. Please sync and try again.`);
         } else if (data.type === 'NOTICE') { drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(typeof data.offerer === 'string' ? data.offerer : sender); setNotice(data.text); }
         else if (data.type === 'CHAT' && typeof data.text === 'string' && typeof data.messageId === 'string') {
           if (!participantsRef.current.some(p => p.id === sender)) return;

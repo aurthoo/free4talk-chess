@@ -260,7 +260,7 @@ export default function App() {
         const offerer = offerDraw(s, me?.id || '', drawOfferFromRef.current);
         if (!offerer) return;
         drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
-        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer });
+        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: s.gameId, revision: s.revision || 0, text: 'Your opponent offers a draw.', offerer });
         setNotice('Draw offer sent.');
       } else if (action === 'DRAW_ACCEPT') {
         const next = acceptDraw(s, me?.id || '', drawOfferFromRef.current, Date.now());
@@ -352,7 +352,7 @@ export default function App() {
             const offerer = offerDraw(s, sender, drawOfferFromRef.current);
             if (!offerer) return;
             drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
-            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer });
+            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: s.gameId, revision: s.revision || 0, text: 'Your opponent offers a draw.', offerer });
           } else if (data.action === 'DRAW_ACCEPT') {
             const next = acceptDraw(s, sender, drawOfferFromRef.current, Date.now());
             if (next) handlersRef.current.publishState(next);
@@ -362,8 +362,13 @@ export default function App() {
         } else if (data.type === 'REJECT') {
           setNotice(`Request rejected: ${data.reason.replaceAll('-', ' ')}. Please sync and try again.`);
         } else if (data.type === 'NOTICE') {
-          const offerer = typeof data.offerer === 'string' ? data.offerer : sender;
-          drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer); setNotice(data.text);
+          const current = snapshotRef.current;
+          const senderRole = participantsRef.current.find(p => p.id === sender)?.role;
+          const validOfferer = !!current && (data.offerer === current.whiteId || data.offerer === current.blackId);
+          if (senderRole !== 'OWNER' || !current || data.gameId !== current.gameId ||
+              data.revision !== (current.revision || 0) || !validOfferer) return;
+          drawOfferRef.current = true; drawOfferFromRef.current = data.offerer;
+          setDrawOffer(true); setDrawOfferFrom(data.offerer); setNotice(data.text);
         }
         else if (data.type === 'CHAT' && typeof data.text === 'string' && typeof data.messageId === 'string') {
           if (!participantsRef.current.some(p => p.id === sender)) return;

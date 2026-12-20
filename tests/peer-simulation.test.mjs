@@ -81,3 +81,64 @@ test('snapshot sync rejects non-OWNER senders and invalid timestamps', () => {
     senderIsOwner: true, current, incoming: { gameId: 'live-game', revision: 2, updatedAt: Number.NaN },
   }), { accepted: false, reason: 'invalid-timestamp' });
 });
+
+
+import { Chess } from 'chess.js';
+import { authorizeMoveRequest } from '../src/chess/authority.ts';
+import { mergeChatEntries, MAX_CHAT_HISTORY } from '../src/free4talk/session.ts';
+
+test('two peers converge after an authorized legal move; stale and replayed requests fail', () => {
+  const initial = {
+    version: 1, gameId: 'move-game', fen: new Chess().fen(), pgn: '', san: [],
+    status: 'White to move', result: null, whiteId: 'owner-1', blackId: 'guest-1',
+    mode: 'room', initialSeconds: 300, whiteMs: 300000, blackMs: 300000,
+    turnStartedAt: 1000, paused: false, updatedAt: 1000, revision: 0,
+  };
+  const ownerChess = new Chess(initial.fen);
+  let ownerState = initial;
+  let guestState = initial;
+  const processed = new Set();
+  const request = { gameId: initial.gameId, revision: 0, requestId: 'move-e2e4', from: 'e2', to: 'e4' };
+  const decision = authorizeMoveRequest({
+    request, senderId: 'guest-1', expectedPlayerId: 'guest-1', gameId: initial.gameId,
+    revision: 0, gameFinished: false, processedRequestIds: processed,
+  });
+  assert.deepEqual(decision, { accepted: true });
+  const move = ownerChess.move({ from: request.from, to: request.to });
+  ownerState = {
+    ...initial, fen: ownerChess.fen(), pgn: ownerChess.pgn(), san: ownerChess.history(),
+    status: 'Black to move', revision: 1, updatedAt: 2000, turnStartedAt: 2000,
+  };
+  guestState = { ...ownerState }; // Simulated authoritative TCP STATE delivery.
+  assert.equal(move.san, 'e4');
+  assert.equal(isGameSnapshot(ownerState), true);
+  assert.deepEqual(guestState, ownerState);
+  assert.deepEqual(authorizeMoveRequest({
+    request, senderId: 'guest-1', expectedPlayerId: 'guest-1', gameId: initial.gameId,
+    revision: 0, gameFinished: false, processedRequestIds: processed,
+  }), { accepted: false, reason: 'duplicate-request' });
+  assert.deepEqual(authorizeMoveRequest({
+    request: { ...request, requestId: 'stale-move' }, senderId: 'guest-1',
+    expectedPlayerId: 'guest-1', gameId: initial.gameId, revision: 1,
+    gameFinished: false, processedRequestIds: processed,
+  }), { accepted: false, reason: 'stale-revision' });
+});
+
+test('chat live delivery and reconnect history merge without duplicates and stay bounded', () => {
+  const live = [
+    { id: 'm2', from: 'guest-1', text: 'second', at: 2000 },
+    { id: 'm1', from: 'owner-1', text: 'first', at: 1000 },
+  ];
+  const recovered = [
+    { id: 'm1', from: 'owner-1', text: 'first', at: 1000 },
+    { id: 'm3', from: 'guest-2', text: 'third', at: 3000 },
+  ];
+  const merged = mergeChatEntries(live, recovered);
+  assert.deepEqual(merged.map(entry => entry.id), ['m1', 'm2', 'm3']);
+  assert.equal(mergeChatEntries(merged, recovered).length, 3);
+  const many = Array.from({ length: MAX_CHAT_HISTORY + 5 }, (_, i) => ({
+    id: `message-${i}`, from: 'owner-1', text: 'message', at: i,
+  }));
+  assert.equal(mergeChatEntries([], many).length, MAX_CHAT_HISTORY);
+  assert.equal(mergeChatEntries([], many)[0].id, 'message-5');
+});

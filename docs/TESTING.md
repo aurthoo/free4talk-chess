@@ -15,7 +15,7 @@ pnpm test
 pnpm build
 ```
 
-The Node built-in test runner covers standard chess rules, Free4Talk bridge source/origin/handshake invariants, and runtime validation of app messages and snapshots. Source-level protocol checks are useful regression guards, but they do not replace browser-level message simulation or a real Free4Talk session.
+The Node built-in test runner covers standard chess rules, Free4Talk bridge source/origin/handshake invariants, runtime validation of app messages and snapshots, and owner-side authorization of revisioned move and game-action requests. Source-level protocol checks are useful regression guards, but they do not replace browser-level message simulation or a real Free4Talk session.
 
 ## Local development
 

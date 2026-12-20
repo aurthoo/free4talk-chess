@@ -397,7 +397,7 @@ export default function App() {
     });
     bridge.ready();
     return () => { unsubscribe(); bridge.destroy(); };
-  }, []);
+  }, [chatRef, mergeChatHistory, mergeIncomingChat]);
 
 
   const undo = () => {

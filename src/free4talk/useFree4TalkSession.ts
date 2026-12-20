@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import type { MutableRefObject } from 'react';
 import { Free4TalkBridge } from './protocol';
 import { createFree4TalkMessageHandler, type UseFree4TalkSessionOptions } from './messageRouter';
 
@@ -16,7 +15,13 @@ export function useFree4TalkSession(options: UseFree4TalkSessionOptions) {
   useEffect(() => {
     const bridge = new Free4TalkBridge();
     bridgeRef.current = bridge;
-    const unsubscribe = bridge.subscribe(createFree4TalkMessageHandler(options, bridge));
+    const unsubscribe = bridge.subscribe(createFree4TalkMessageHandler({
+      bridgeRef, meRef, participantsRef, snapshotRef, gameRef, chatRef,
+      processedRequests, processedActions, drawOfferRef, drawOfferFromRef,
+      handlersRef, startGameRef, mergeIncomingChat, mergeChatHistory,
+      setMe, setParticipants, setDisplayMode, setReady, setNotice,
+      setDrawOffer, setDrawOfferFrom,
+    }, bridge));
     bridge.ready();
     return () => {
       unsubscribe();

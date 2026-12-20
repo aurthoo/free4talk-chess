@@ -1,9 +1,9 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { Chess } from 'chess.js';
-import type { AppMessage, ChatEntry, GameSnapshot } from '../../chess/validation';
-import { isAppMessage } from '../../chess/validation';
-import { authorizeGameAction, authorizeMoveRequest } from '../../chess/authority';
-import { acceptDraw, canRequestRematch, offerDraw, resignGame } from '../../chess/transitions';
+import type { AppMessage, ChatEntry, GameSnapshot } from '../chess/validation';
+import { isAppMessage } from '../chess/validation';
+import { authorizeGameAction, authorizeMoveRequest } from '../chess/authority';
+import { acceptDraw, canRequestRematch, offerDraw, resignGame } from '../chess/transitions';
 import { decideIncomingSnapshot, MAX_CHAT_HISTORY } from './session';
 import { Free4TalkBridge, type DisplayMode, type Participant, type Role } from './protocol';
 

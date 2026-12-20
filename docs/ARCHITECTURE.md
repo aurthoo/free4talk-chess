@@ -36,6 +36,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/free4talk/handlers/chatMessages.ts` | Owns participant-gated live chat and OWNER-only chat-history ingestion. |
 | `src/free4talk/handlers/noticeMessages.ts` | Owns OWNER-only rejection/notice handling, game/revision matching and draw-offer identity validation. |
 | `src/free4talk/sessionHandlers.ts` | Defines the typed callback contract shared by the React app and Free4Talk session hook. |
+| `src/free4talk/ownerSnapshotStorage.ts` | Validates and stores one bounded-age, device-local OWNER room snapshot for safe same-room recovery after reload. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
 | `src/features/TrainingPanel.tsx` | Training/puzzle UI. |
 | `public/engine/` | Same-origin Stockfish worker and WASM runtime. |
@@ -53,7 +54,7 @@ The current rules implementation is standard chess through `chess.js`. Do not ro
 
 ## State and persistence
 
-Room/session identity is supplied by Free4Talk and is temporary. Browser-local rating and game records are local-device convenience data, not verified Free4Talk accounts, global ratings, or cross-device profiles. Do not persist participant IDs as user identities.
+Room/session identity is supplied by Free4Talk and is temporary. Browser-local rating and game records are local-device convenience data, not verified Free4Talk accounts, global ratings, or cross-device profiles. Do not persist participant IDs as user identities. The OWNER stores its latest room snapshot in one local recovery record (maximum age 30 days), bound to the temporary OWNER ID and requiring both game participants to be present in the current app participant list before restore. Invalid, stale, cross-owner, or incomplete-room records are ignored. A restored running game's clock resumes from its saved remaining time; offline time is not charged. Guests never write or restore the OWNER record.
 
 ## Engine
 
@@ -68,7 +69,7 @@ Stockfish runs in a same-origin Web Worker using the single-threaded WASM distri
 5. Guests send action requests over Free4Talk `MESSAGE`/`TCP`.
 6. Owner checks sender, turn, game status, request validity and rules legality.
 7. Owner publishes a versioned state snapshot; peers install it.
-8. Participants exchange bounded chat messages over TCP; the OWNER retains the latest 25 messages in memory and supplies that history to late joiners/reconnecting peers after HELLO/SYNC_REQUEST.
+8. The OWNER persists its latest validated room snapshot locally and restores it only when the same OWNER and both game participants are present; it then republishes the recovered revision over TCP. Participants exchange bounded chat messages over TCP; the OWNER retains the latest 25 messages in memory and supplies that history to late joiners/reconnecting peers after HELLO/SYNC_REQUEST. Chat history remains memory-only.
 
 ## Runtime validation boundary
 

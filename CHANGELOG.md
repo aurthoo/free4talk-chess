@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Pin TypeScript 6.0.3 to restore compatibility with the configured `typescript-eslint` release.
+- Refactor render-time ref access in the app and training panel so the current React Hooks lint rules pass.
 - Require revisioned, idempotent game-action requests and validate guest resignation, draw-offer, draw-acceptance and rematch requests on the OWNER.
 - Reject invalid action transitions and report rejection reasons to the requesting client.
 

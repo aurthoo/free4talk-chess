@@ -56,7 +56,9 @@ test('host bridge lifecycle is separate from inbound message routing', () => {
   assert.match(router, /handleGameActionMessage/);
   assert.match(router, /handleChatMessage/);
   assert.match(syncMessages, /decideIncomingSnapshot/);
-  assert.match(syncMessages, /participantsRef\.current\.some/);\n  assert.match(syncMessages, /createOwnerSyncResponse/);\n  assert.match(hostMessages, /getGuestSyncRecovery/);
+  assert.match(syncMessages, /participantsRef\.current\.some/);
+  assert.match(syncMessages, /createOwnerSyncResponse/);
+  assert.match(hostMessages, /getGuestSyncRecovery/);
   assert.match(moveMessages, /authorizeMoveRequest/);
   assert.match(moveMessages, /senderId: sender/);
   assert.match(gameActionMessages, /authorizeGameAction/);

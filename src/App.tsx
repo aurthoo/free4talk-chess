@@ -7,7 +7,7 @@ import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from '
 import { StockfishEngine } from './chess/engine';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
-import { decideIncomingSnapshot, isSessionOwnerAvailable, MAX_CHAT_HISTORY, mergeChatEntries } from './free4talk/session';
+import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY, mergeChatEntries } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
@@ -92,6 +92,9 @@ export default function App() {
   const isOwner = me?.role === 'OWNER';
   const ownerAvailable = isSessionOwnerAvailable(me?.role || null, participants);
   const roomGuests = participants.filter(p => p.role === 'GUEST');
+  const localColor = snapshot && me
+    ? getAssignedPlayerColor(snapshot.whiteId, snapshot.blackId, me.id)
+    : null;
   const sendToOwner = useCallback((data: AppMessage) => {
     const owner = participantsRef.current.find(p => p.role === 'OWNER');
     if (owner && meRef.current?.id !== owner.id) bridgeRef.current?.send(owner.id, data, 'TCP');
@@ -188,8 +191,13 @@ export default function App() {
     if (!ready || !ownerAvailable) { setNotice('The session OWNER is unavailable. Your move has not been sent.'); return; }
     if (!snapshotRef.current || snapshotRef.current.result) return;
     const chess = new Chess(snapshotRef.current.fen);
+    const turnColor = chess.turn() === 'w' ? 'white' : 'black';
+    if (!localColor || localColor !== turnColor) {
+      setNotice(`It is ${turnColor === 'white' ? 'White' : 'Black'}'s turn. You are ${localColor || 'spectating'}.`);
+      return;
+    }
     const choices = (chess.moves({ square: from as Square, verbose: true }) as Move[]).filter(m => m.to === to);
-    if (!choices.length) return;
+    if (!choices.length) { setNotice('That move is not legal in the current position.'); return; }
     if (choices.some(m => m.promotion)) {
       setPendingPromotion({ from, to });
       return;
@@ -199,7 +207,7 @@ export default function App() {
       app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0,
       from, to, requestId: crypto.randomUUID()
     });
-  }, [commitMove, isOwner, sendToOwner, ready, ownerAvailable]);
+  }, [commitMove, isOwner, sendToOwner, ready, ownerAvailable, localColor]);
 
   const choosePromotion = (piece: string) => {
     if (!ready || !ownerAvailable) { setPendingPromotion(null); setNotice('The session OWNER is unavailable. Your move has not been sent.'); return; }
@@ -408,8 +416,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setOrientation(localColor || 'white');
+  }, [localColor]);
+
+  useEffect(() => {
     if (!boardElement.current) return;
-    const localColor = snapshot && me && snapshot.whiteId === me.id ? 'white' : snapshot && me && snapshot.blackId === me.id ? 'black' : undefined;
     const sideToMove = gameRef.current.turn() === 'w' ? 'white' : 'black';
     const canMove = !!snapshot && !!localColor && localColor === sideToMove && !snapshot.result && ready && ownerAvailable;
     const config: Config = {
@@ -429,7 +440,7 @@ export default function App() {
     else boardApi.current.set(config);
     boardElement.current.dataset.theme = boardTheme;
     return () => { /* Keep board instance mounted between state updates. */ };
-  }, [snapshot, orientation, isOwner, me, legalDests, requestMove, boardTheme, ready, ownerAvailable]);
+  }, [snapshot, orientation, localColor, legalDests, requestMove, boardTheme, ready, ownerAvailable]);
 
   useEffect(() => () => { boardApi.current?.destroy(); engineRef.current?.dispose(); }, []);
 

@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleHostMessage } from '../src/free4talk/handlers/hostMessages.ts';
-import { handleSyncMessage } from '../src/free4talk/handlers/syncMessages.ts';
+import {
+  createOwnerSyncResponse,
+  decideIncomingSnapshot,
+  getGuestSyncRecovery,
+  MAX_CHAT_HISTORY,
+} from '../src/free4talk/session.ts';
+
+const participants = [
+  { id: 'owner-1', role: 'OWNER' },
+  { id: 'guest-1', role: 'GUEST' },
+];
 
 const snapshot = (revision = 4, updatedAt = 4000) => ({
   version: 1,
@@ -23,126 +32,97 @@ const snapshot = (revision = 4, updatedAt = 4000) => ({
   revision,
 });
 
-function createContext({ role = 'GUEST', id = 'guest-1', participants = [], currentSnapshot = null } = {}) {
-  const sent = [];
-  const notices = [];
-  const installed = [];
-  const context = {
-    bridge: { send: (...args) => sent.push(args) },
-    meRef: { current: { id, role } },
-    participantsRef: { current: participants },
-    snapshotRef: { current: currentSnapshot },
-    chatRef: { current: [] },
-    handlersRef: { current: { installSnapshot: value => installed.push(value) } },
-    setParticipants: value => { context.participantsRef.current = value; },
-    setMe: () => {},
-    setDisplayMode: () => {},
-    setReady: () => {},
-    setNotice: value => notices.push(value),
-    mergeIncomingChat: () => {},
-    mergeChatHistory: () => {},
-    setDrawOffer: () => {},
-    setDrawOfferFrom: () => {},
-    gameRef: { current: {} },
-    processedRequests: { current: new Set() },
-    processedActions: { current: new Set() },
-    drawOfferRef: { current: false },
-    drawOfferFromRef: { current: null },
-    startGameRef: { current: () => {} },
-  };
-  return { context, sent, notices, installed };
-}
-
-test('guest waits without electing an OWNER when the participant list has none', () => {
-  const { context, sent, notices } = createContext();
-  assert.equal(handleHostMessage(context, {
-    cmd: 'PARTICIPANT_LIST',
-    data: [{ id: 'guest-1', role: 'GUEST' }],
-  }), true);
-
-  assert.equal(sent.length, 0);
-  assert.match(notices.at(-1), /OWNER is unavailable/);
-  assert.match(notices.at(-1), /no replacement will be elected/);
-});
-
-test('guest requests authoritative recovery and clears the unavailable state when OWNER returns', () => {
-  const { context, sent, notices } = createContext({
-    currentSnapshot: snapshot(),
-  });
-
-  handleHostMessage(context, {
-    cmd: 'PARTICIPANT_LIST',
-    data: [{ id: 'guest-1', role: 'GUEST' }],
-  });
-  handleHostMessage(context, {
-    cmd: 'PARTICIPANT_LIST',
-    data: [
-      { id: 'guest-1', role: 'GUEST' },
-      { id: 'owner-1', role: 'OWNER' },
-    ],
-  });
-
-  assert.deepEqual(sent, [[
-    'owner-1',
-    { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 },
-    'TCP',
-  ]]);
-  assert.match(notices.at(-1), /OWNER is back/);
-  assert.match(notices.at(-1), /Synchronizing the latest game/);
-});
-
-test('OWNER answers only known participants with current state and bounded chat history', () => {
-  const participants = [
-    { id: 'owner-1', role: 'OWNER' },
+test('guest waits without electing a replacement when the original OWNER is absent', () => {
+  const recovery = getGuestSyncRecovery([
     { id: 'guest-1', role: 'GUEST' },
-  ];
-  const { context, sent } = createContext({
-    role: 'OWNER',
-    id: 'owner-1',
-    participants,
-    currentSnapshot: snapshot(),
-  });
-  context.chatRef.current = Array.from({ length: 30 }, (_, index) => ({
-    id: `chat-${index}`, from: 'guest-1', text: `message ${index}`, at: index,
+    { id: 'spectator-1', role: 'GUEST' },
+  ], true);
+
+  assert.equal(recovery.ownerId, null);
+  assert.match(recovery.notice, /OWNER is unavailable/);
+  assert.match(recovery.notice, /no replacement will be elected/);
+});
+
+test('guest requests authoritative recovery and shows synchronization when the original OWNER returns', () => {
+  const recovery = getGuestSyncRecovery(participants, true);
+
+  assert.equal(recovery.ownerId, 'owner-1');
+  assert.match(recovery.notice, /OWNER is back/);
+  assert.match(recovery.notice, /Synchronizing the latest game/);
+});
+
+test('guest returning before a game exists waits for the OWNER game update', () => {
+  const recovery = getGuestSyncRecovery(participants, false);
+
+  assert.equal(recovery.ownerId, 'owner-1');
+  assert.match(recovery.notice, /Waiting for a game update/);
+});
+
+test('OWNER sync response is restricted to current participants and includes current state', () => {
+  const current = snapshot();
+  const chatHistory = Array.from({ length: MAX_CHAT_HISTORY + 5 }, (_, index) => ({
+    id: `chat-${index}`,
+    from: 'guest-1',
+    text: `message ${index}`,
+    at: index,
   }));
 
-  handleSyncMessage(context, {
-    sender: 'unknown-guest',
-    data: { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 },
-  });
-  assert.equal(sent.length, 0);
+  assert.deepEqual(createOwnerSyncResponse({
+    senderId: 'unknown-guest',
+    participants,
+    snapshot: current,
+    chatHistory,
+  }), []);
 
-  handleSyncMessage(context, {
-    sender: 'guest-1',
-    data: { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 },
+  const response = createOwnerSyncResponse({
+    senderId: 'guest-1',
+    participants,
+    snapshot: current,
+    chatHistory,
   });
 
-  assert.equal(sent.length, 2);
-  assert.equal(sent[0][0], 'guest-1');
-  assert.deepEqual(sent[0][1], {
-    app: 'F4T_CHESS', type: 'STATE', snapshot: context.snapshotRef.current,
+  assert.equal(response.length, 2);
+  assert.deepEqual(response[0], {
+    recipient: 'guest-1',
+    message: { app: 'F4T_CHESS', type: 'STATE', snapshot: current },
   });
-  assert.equal(sent[1][1].type, 'CHAT_HISTORY');
-  assert.equal(sent[1][1].entries.length, 25);
-  assert.equal(sent[1][1].entries[0].id, 'chat-5');
+  assert.equal(response[1].recipient, 'guest-1');
+  assert.equal(response[1].message.type, 'CHAT_HISTORY');
+  assert.equal(response[1].message.entries.length, MAX_CHAT_HISTORY);
+  assert.equal(response[1].message.entries[0].id, 'chat-5');
 });
 
-test('guest installs only a newer snapshot from the currently listed OWNER', () => {
-  const { context, installed } = createContext({
-    participants: [
-      { id: 'owner-1', role: 'OWNER' },
-      { id: 'guest-1', role: 'GUEST' },
-      { id: 'spectator-1', role: 'GUEST' },
-    ],
-    currentSnapshot: snapshot(4, 4000),
+test('OWNER can recover bounded chat history when no game snapshot exists', () => {
+  const response = createOwnerSyncResponse({
+    senderId: 'guest-1',
+    participants,
+    snapshot: null,
+    chatHistory: [],
   });
 
-  const next = snapshot(5, 5000);
-  const message = { app: 'F4T_CHESS', type: 'STATE', snapshot: next };
-  handleSyncMessage(context, { sender: 'spectator-1', data: message });
-  handleSyncMessage(context, { sender: 'owner-1', data: { ...message, snapshot: snapshot(4, 4000) } });
-  assert.deepEqual(installed, []);
+  assert.equal(response.length, 1);
+  assert.deepEqual(response[0].message, {
+    app: 'F4T_CHESS',
+    type: 'CHAT_HISTORY',
+    entries: [],
+  });
+});
 
-  handleSyncMessage(context, { sender: 'owner-1', data: message });
-  assert.deepEqual(installed, [next]);
+test('reconnected guest installs only newer snapshots from the current OWNER', () => {
+  const current = snapshot(4, 4000);
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: false,
+    current,
+    incoming: snapshot(5, 5000),
+  }), { accepted: false, reason: 'untrusted-sender' });
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true,
+    current,
+    incoming: snapshot(4, 4000),
+  }), { accepted: false, reason: 'stale-snapshot' });
+  assert.deepEqual(decideIncomingSnapshot({
+    senderIsOwner: true,
+    current,
+    incoming: snapshot(5, 5000),
+  }), { accepted: true });
 });

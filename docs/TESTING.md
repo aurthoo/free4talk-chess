@@ -15,7 +15,7 @@ pnpm test
 pnpm build
 ```
 
-The Node built-in test runner also guards frontend module boundaries, including the Chessground component lifecycle and board/player-color separation. It covers standard chess rules, Free4Talk bridge source/origin/handshake invariants, runtime validation of app messages and snapshots, owner-side authorization of revisioned move and game-action requests, pure game-action transitions, OWNER-aware game-action orchestration boundaries, typed session-handler contracts, host-event payload narrowing, and in-memory peer convergence simulation. The current repository has pre-existing Prettier violations across multiple untouched files; CI reports formatting separately without blocking tests/build while that baseline is cleaned up. The chess-rules suite also includes corrected en-passant and promotion fixtures for `chess.js` 1.4.0. Source-level protocol checks are useful regression guards, but they do not replace browser-level message simulation or a real Free4Talk session.
+The Node built-in test runner also guards frontend module boundaries, including the Chessground component lifecycle and board/player-color separation. It covers standard chess rules, Free4Talk bridge source/origin/handshake invariants, runtime validation of app messages and snapshots, owner-side authorization of revisioned move and game-action requests, pure game-action transitions, OWNER-aware game-action orchestration boundaries, typed session-handler contracts, host-event payload narrowing, `useGameSession` snapshot/revision/OWNER-authority boundaries, and in-memory peer convergence simulation. The current repository has pre-existing Prettier violations across multiple untouched files; CI reports formatting separately without blocking tests/build while that baseline is cleaned up. The chess-rules suite also includes corrected en-passant and promotion fixtures for `chess.js` 1.4.0. Source-level protocol checks are useful regression guards, but they do not replace browser-level message simulation or a real Free4Talk session.
 
 ## Local development
 
@@ -67,3 +67,6 @@ Use two separate Free4Talk accounts in the same room. Enable Developer Mode by a
 ## Architecture extraction checks
 
 The architecture regression suite verifies that `App.tsx` delegates analysis, training and statistics presentation to `FeatureTabs`, and delegates move selection and promotion to `useMoveController`, that guest moves remain OWNER-routed and local turn/color checks are retained, and that opening recognition remains a pure utility. The opening utility has direct tests for recognized, incomplete and unknown lines.
+
+
+The game-session architecture regression also verifies that validated snapshot installation, revision advancement, OWNER-only state publication, move commits and clock settlement remain in `useGameSession` rather than drifting back into `App.tsx`.

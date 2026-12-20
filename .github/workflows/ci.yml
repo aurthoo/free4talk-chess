@@ -2,7 +2,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -19,5 +20,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm lint
+      - name: Check formatting (legacy formatting debt is non-blocking)
+        run: pnpm format:check
+        continue-on-error: true
       - run: pnpm test
       - run: pnpm build

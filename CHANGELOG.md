@@ -1,3 +1,17 @@
+## Unreleased
+
+- Automatically orient each player's board to their assigned color, default spectators to White, and guard move submission against local-color/FEN-turn mismatches. Add a regression test for a legal Black guest move after White's opening.
+
+- Bind draw-offer notices to the active game and revision, require the sender to be the current OWNER, and ignore notices with invalid player identities.
+
+- Extract game-action state transitions into deterministic pure functions and cover a two-peer authoritative state-convergence flow.
+- Show an explicit OWNER-unavailable state and disable guest move/action requests until the original OWNER returns; never elect a replacement.
+- Correct existing en-passant and pawn-promotion fixtures so they use `chess.js`'s actual empty-square return value and a legal king position.
+- Pin TypeScript 6.0.3 to restore compatibility with the configured `typescript-eslint` release.
+- Refactor render-time ref access in the app and training panel so the current React Hooks lint rules pass.
+- Require revisioned, idempotent game-action requests and validate guest resignation, draw-offer, draw-acceptance and rematch requests on the OWNER.
+- Reject invalid action transitions and report rejection reasons to the requesting client.
+
 # Changelog
 
 ## 0.3.1 — Playable standard chess and multiplayer baseline

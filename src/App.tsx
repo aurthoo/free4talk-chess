@@ -5,10 +5,12 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { StockfishEngine } from './chess/engine';
+import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
+import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
+import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY, mergeChatEntries } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
-import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
+import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
-type ChatEntry = { id: string; from: string; text: string; at: number };
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 function makeSnapshot(mode: GameMode, whiteId: string, blackId: string | 'STOCKFISH', seconds: number): GameSnapshot {
@@ -62,16 +64,19 @@ export default function App() {
   const [notice, setNotice] = useState('Connecting to Free4Talk…');
   const [mode, setMode] = useState<GameMode>('room');
   const [clockMinutes, setClockMinutes] = useState(5);
-  const [orientation, setOrientation] = useState<'white' | 'black'>('white');
+  const [orientationOverride, setOrientationOverride] = useState<'white' | 'black' | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
   const [engineStatus, setEngineStatus] = useState('Stockfish ready when requested');
   const [drawOffer, setDrawOffer] = useState(false);
   const [drawOfferFrom, setDrawOfferFrom] = useState<string | null>(null);
   const drawOfferRef = useRef(false);
-  const [tick, setTick] = useState(Date.now());
+  const drawOfferFromRef = useRef<string | null>(null);
+  const processedActions = useRef(new Set<string>());
+  const [tick, setTick] = useState(() => Date.now());
   const [boardTheme, setBoardTheme] = useState<'classic' | 'blue' | 'mono'>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [chat, setChat] = useState<ChatEntry[]>([]);
+  const chatRef = useRef<ChatEntry[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
   const [analysis, setAnalysis] = useState('Run analysis to evaluate the current position.');
@@ -85,15 +90,16 @@ export default function App() {
   const startGameRef = useRef<(opponentId?: string) => void>(() => {});
 
   const isOwner = me?.role === 'OWNER';
+  const ownerAvailable = isSessionOwnerAvailable(me?.role || null, participants);
   const roomGuests = participants.filter(p => p.role === 'GUEST');
-  const opponent = snapshot ? (snapshot.whiteId === me?.id ? snapshot.blackId : snapshot.whiteId) : null;
-  const isMyTurn = !!snapshot && !snapshot.result &&
-    (snapshot.fen.split(' ')[1] === (snapshot.whiteId === me?.id ? 'w' : 'b')) &&
-    (snapshot.mode === 'computer' || snapshot.whiteId === me?.id || snapshot.blackId === me?.id);
-
+  const localColor = snapshot && me
+    ? getAssignedPlayerColor(snapshot.whiteId, snapshot.blackId, me.id)
+    : null;
+  const orientation = orientationOverride || localColor || 'white';
   const sendToOwner = useCallback((data: AppMessage) => {
     const owner = participantsRef.current.find(p => p.role === 'OWNER');
     if (owner && meRef.current?.id !== owner.id) bridgeRef.current?.send(owner.id, data, 'TCP');
+    else if (!owner) setNotice('The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.');
   }, []);
 
   const broadcast = useCallback((data: AppMessage) => {
@@ -113,6 +119,7 @@ export default function App() {
       setSnapshot(next);
       setPendingPromotion(null);
       drawOfferRef.current = false;
+      drawOfferFromRef.current = null;
       setDrawOffer(false);
       setDrawOfferFrom(null);
       setNotice(next.result || next.status);
@@ -161,7 +168,7 @@ export default function App() {
   }, [isOwner, publishState, soundEnabled, displayMode]);
 
   const legalDests = useMemo(() => {
-    const chess = gameRef.current;
+    const chess = new Chess(snapshot?.fen || START_FEN);
     const map = new Map<Square, Square[]>();
     chess.board().forEach((row, r) => row.forEach((piece, c) => {
       if (!piece) return;
@@ -170,7 +177,7 @@ export default function App() {
       if (moves.length) map.set(square, moves.map(m => m.to));
     }));
     return map;
-  }, [snapshot]);
+  }, [snapshot?.fen]);
 
   const commitMove = useCallback((from: string, to: string, promotion?: string) => {
     if (!snapshotRef.current || !isOwner) return;
@@ -182,28 +189,35 @@ export default function App() {
   }, [isOwner, updateAfterMove]);
 
   const requestMove = useCallback((from: string, to: string) => {
+    if (!ready || !ownerAvailable) { setNotice('The session OWNER is unavailable. Your move has not been sent.'); return; }
     if (!snapshotRef.current || snapshotRef.current.result) return;
     const chess = new Chess(snapshotRef.current.fen);
+    const turnColor = chess.turn() === 'w' ? 'white' : 'black';
+    if (!localColor || localColor !== turnColor) {
+      setNotice(`It is ${turnColor === 'white' ? 'White' : 'Black'}'s turn. You are ${localColor || 'spectating'}.`);
+      return;
+    }
     const choices = (chess.moves({ square: from as Square, verbose: true }) as Move[]).filter(m => m.to === to);
-    if (!choices.length) return;
+    if (!choices.length) { setNotice('That move is not legal in the current position.'); return; }
     if (choices.some(m => m.promotion)) {
       setPendingPromotion({ from, to });
       return;
     }
     if (isOwner) commitMove(from, to);
     else sendToOwner({
-      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId,
+      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0,
       from, to, requestId: crypto.randomUUID()
     });
-  }, [commitMove, isOwner, sendToOwner]);
+  }, [commitMove, isOwner, sendToOwner, ready, ownerAvailable, localColor]);
 
   const choosePromotion = (piece: string) => {
+    if (!ready || !ownerAvailable) { setPendingPromotion(null); setNotice('The session OWNER is unavailable. Your move has not been sent.'); return; }
     if (!pendingPromotion || !snapshotRef.current) return;
     const { from, to } = pendingPromotion;
     setPendingPromotion(null);
     if (isOwner) commitMove(from, to, piece);
     else sendToOwner({
-      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId,
+      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0,
       from, to, promotion: piece, requestId: crypto.randomUUID()
     });
   };
@@ -218,8 +232,10 @@ export default function App() {
     publishState(next);
     setNotice(mode === 'computer' ? 'Game started against Stockfish.' : 'Game started. You are White.');
   }, [ready, isOwner, me, mode, clockMinutes, publishState]);
-  startGameRef.current = startGame;
-  handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
+  useEffect(() => {
+    startGameRef.current = startGame;
+    handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
+  }, [startGame, installSnapshot, publishState, updateAfterMove, broadcast]);
 
   const exportPgn = () => {
     const pgn = snapshotRef.current?.pgn;
@@ -236,29 +252,37 @@ export default function App() {
     if (!text || !me || !ready) return;
     const messageId = crypto.randomUUID();
     const entry: ChatEntry = { id: messageId, from: me.id, text, at: Date.now() };
-    setChat(current => [...current, entry].slice(-100));
+    chatRef.current = mergeChatEntries(chatRef.current, [entry]);
+    setChat(chatRef.current);
     broadcast({ app: 'F4T_CHESS', type: 'CHAT', text, messageId, at: entry.at });
     setChatDraft('');
   };
 
   const sendAction = (action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH') => {
     if (!snapshotRef.current) return;
+    if (!ready || !ownerAvailable) { setNotice('The session OWNER is unavailable. This action has not been sent.'); return; }
     if (isOwner) {
       const s = snapshotRef.current;
       if (action === 'RESIGN') {
-        const whiteResigns = s.whiteId === me?.id;
-        publishState({ ...s, result: whiteResigns ? '0-1' : '1-0', status: whiteResigns ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
+        const next = resignGame(s, me?.id || '', Date.now());
+        if (next) publishState(next);
       } else if (action === 'DRAW_OFFER') {
-        drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(me?.id || null);
-        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: me?.id });
+        const offerer = offerDraw(s, me?.id || '', drawOfferFromRef.current);
+        if (!offerer) return;
+        drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
+        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: s.gameId, revision: s.revision || 0, text: 'Your opponent offers a draw.', offerer });
         setNotice('Draw offer sent.');
       } else if (action === 'DRAW_ACCEPT') {
-        if (!drawOfferRef.current || drawOfferFrom === me?.id) return;
-        handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
-      } else if (action === 'REMATCH') startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
+        const next = acceptDraw(s, me?.id || '', drawOfferFromRef.current, Date.now());
+        if (next) handlersRef.current.publishState(next);
+      } else if (action === 'REMATCH' && canRequestRematch(s, me?.id || '')) {
+        startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
+      }
     } else {
-      if (action === 'DRAW_ACCEPT') sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, action });
-      else sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, action });
+      sendToOwner({
+        app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId,
+        revision: snapshotRef.current.revision || 0, requestId: crypto.randomUUID(), action
+      });
     }
   };
 
@@ -272,12 +296,14 @@ export default function App() {
       } else if (message.cmd === 'PARTICIPANT_LIST' && Array.isArray(message.data)) {
         const list = message.data.filter((p: any) => p && typeof p.id === 'string' && (p.role === 'OWNER' || p.role === 'GUEST')) as Participant[];
         participantsRef.current = list; setParticipants(list);
-        if (meRef.current?.role === 'OWNER' && snapshotRef.current) {
+        if (meRef.current?.role === 'OWNER') {
           const ids = list.filter(p => p.id !== meRef.current?.id).map(p => p.id);
-          if (ids.length) bridge.send(ids, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+          if (ids.length && snapshotRef.current) bridge.send(ids, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+          if (ids.length) bridge.send(ids, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
         } else if (meRef.current?.role === 'GUEST') {
           const owner = list.find(p => p.role === 'OWNER');
           if (owner) bridge.send(owner.id, { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 }, 'TCP');
+          else setNotice('The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.');
         }
       } else if (message.cmd === 'DISPLAY_MODE') {
         const mode = message.data === 'MINIMIZED' ? 'MINIMIZED' : 'NORMAL';
@@ -291,44 +317,98 @@ export default function App() {
         const sender = String(message.from || '');
         if (!sender || sender === meRef.current?.id) return;
         if (data.type === 'HELLO' || data.type === 'SYNC_REQUEST') {
-          if (meRef.current?.role === 'OWNER' && snapshotRef.current) bridge.send(sender, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+          if (meRef.current?.role === 'OWNER') {
+            if (snapshotRef.current) bridge.send(sender, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+            bridge.send(sender, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
+          }
         } else if (data.type === 'START' || data.type === 'STATE') {
           // Only the current Free4Talk OWNER may publish authoritative state.
-          if (participantsRef.current.find(p => p.id === sender)?.role === 'OWNER') handlersRef.current.installSnapshot(data.snapshot);
-        } else if (data.type === 'MOVE_REQUEST' && meRef.current?.role === 'OWNER') {
-          if (!snapshotRef.current || data.gameId !== snapshotRef.current.gameId) return;
-          if (typeof data.requestId !== 'string' || processedRequests.current.has(data.requestId)) return;
-          processedRequests.current.add(data.requestId);
-          if (processedRequests.current.size > 1000) {
-            const oldest = processedRequests.current.values().next().value;
-            if (oldest) processedRequests.current.delete(oldest);
+          if (participantsRef.current.find(p => p.id === sender)?.role === 'OWNER') {
+            const current = snapshotRef.current;
+            const decision = decideIncomingSnapshot({
+              senderIsOwner: true,
+              current,
+              incoming: data.snapshot,
+            });
+            if (decision.accepted) handlersRef.current.installSnapshot(data.snapshot);
           }
+        } else if (data.type === 'MOVE_REQUEST' && meRef.current?.role === 'OWNER') {
+          if (!snapshotRef.current) return;
           const s = snapshotRef.current;
           const expectedPlayer = gameRef.current.turn() === 'w' ? s.whiteId : s.blackId;
-          if (sender !== expectedPlayer || expectedPlayer === 'STOCKFISH') return;
+          const decision = authorizeMoveRequest({
+            request: data,
+            senderId: sender,
+            expectedPlayerId: expectedPlayer,
+            gameId: s.gameId,
+            revision: s.revision || 0,
+            gameFinished: !!s.result,
+            processedRequestIds: processedRequests.current
+          });
+          if (!decision.accepted) {
+            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
+              requestId: data.requestId, reason: decision.reason, revision: s.revision || 0 }, 'TCP');
+            return;
+          }
           const before = gameRef.current.history().length;
           try {
             const move = gameRef.current.move({ from: data.from, to: data.to, ...(data.promotion ? { promotion: data.promotion } : {}) });
             if (move && gameRef.current.history().length === before + 1) handlersRef.current.updateAfterMove(move);
-          } catch { /* Invalid guest moves are rejected silently. */ }
-        } else if (data.type === 'ACTION' && meRef.current?.role === 'OWNER' && snapshotRef.current && data.gameId === snapshotRef.current.gameId) {
+            else bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
+              requestId: data.requestId, reason: 'illegal-move', revision: s.revision || 0 }, 'TCP');
+          } catch {
+            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
+              requestId: data.requestId, reason: 'illegal-move', revision: s.revision || 0 }, 'TCP');
+          }
+        } else if (data.type === 'ACTION' && meRef.current?.role === 'OWNER' && snapshotRef.current) {
           const s = snapshotRef.current;
-          if (sender !== s.whiteId && sender !== s.blackId) return;
-          if (s.result) return;
+          const decision = authorizeGameAction({
+            request: data, senderId: sender, whiteId: s.whiteId, blackId: s.blackId,
+            gameId: s.gameId, revision: s.revision || 0, gameFinished: !!s.result,
+            drawOfferFrom: drawOfferFromRef.current, processedRequestIds: processedActions.current
+          });
+          if (!decision.accepted) {
+            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
+              requestId: data.requestId, reason: decision.reason, revision: s.revision || 0 }, 'TCP');
+            return;
+          }
           if (data.action === 'RESIGN') {
-            handlersRef.current.publishState({ ...s, result: sender === s.whiteId ? '0-1' : '1-0', status: sender === s.whiteId ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
+            const next = resignGame(s, sender, Date.now());
+            if (next) handlersRef.current.publishState(next);
           } else if (data.action === 'DRAW_OFFER') {
-            drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(sender);
-            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: sender });
-          } else if (data.action === 'DRAW_ACCEPT' && drawOfferRef.current && drawOfferFrom !== sender) {
-            handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
-          } else if (data.action === 'REMATCH') startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
-        } else if (data.type === 'NOTICE') { drawOfferRef.current = true; setDrawOffer(true); setDrawOfferFrom(typeof data.offerer === 'string' ? data.offerer : sender); setNotice(data.text); }
-        else if (data.type === 'CHAT' && typeof data.text === 'string' && typeof data.messageId === 'string') {
+            const offerer = offerDraw(s, sender, drawOfferFromRef.current);
+            if (!offerer) return;
+            drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
+            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', gameId: s.gameId, revision: s.revision || 0, text: 'Your opponent offers a draw.', offerer });
+          } else if (data.action === 'DRAW_ACCEPT') {
+            const next = acceptDraw(s, sender, drawOfferFromRef.current, Date.now());
+            if (next) handlersRef.current.publishState(next);
+          } else if (data.action === 'REMATCH' && canRequestRematch(s, sender)) {
+            startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
+          }
+        } else if (data.type === 'REJECT') {
+          const current = snapshotRef.current;
+          if (participantsRef.current.find(p => p.id === sender)?.role !== 'OWNER' || !current || data.gameId !== current.gameId) return;
+          setNotice(`Request rejected: ${data.reason.replaceAll('-', ' ')}. Please sync and try again.`);
+        } else if (data.type === 'NOTICE') {
+          const current = snapshotRef.current;
+          const senderRole = participantsRef.current.find(p => p.id === sender)?.role;
+          const validOfferer = !!current && (data.offerer === current.whiteId || data.offerer === current.blackId);
+          if (senderRole !== 'OWNER' || !current || data.gameId !== current.gameId ||
+              data.revision !== (current.revision || 0) || !validOfferer) return;
+          drawOfferRef.current = true; drawOfferFromRef.current = data.offerer;
+          setDrawOffer(true); setDrawOfferFrom(data.offerer); setNotice(data.text);
+        }
+        else if (data.type === 'CHAT') {
           if (!participantsRef.current.some(p => p.id === sender)) return;
-          setChat(current => current.some(item => item.id === data.messageId) ? current : [...current, {
-            id: data.messageId, from: sender, text: data.text.slice(0, 300), at: Number(data.at) || Date.now()
-          }].slice(-100));
+          chatRef.current = mergeChatEntries(chatRef.current, [{
+            id: data.messageId, from: sender, text: data.text, at: data.at
+          }]);
+          setChat(chatRef.current);
+        } else if (data.type === 'CHAT_HISTORY') {
+          if (participantsRef.current.find(p => p.id === sender)?.role !== 'OWNER') return;
+          chatRef.current = mergeChatEntries(chatRef.current, data.entries);
+          setChat(chatRef.current);
         }
       }
     });
@@ -338,9 +418,8 @@ export default function App() {
 
   useEffect(() => {
     if (!boardElement.current) return;
-    const localColor = snapshot && me && snapshot.whiteId === me.id ? 'white' : snapshot && me && snapshot.blackId === me.id ? 'black' : undefined;
     const sideToMove = gameRef.current.turn() === 'w' ? 'white' : 'black';
-    const canMove = !!snapshot && !!localColor && localColor === sideToMove && !snapshot.result;
+    const canMove = !!snapshot && !!localColor && localColor === sideToMove && !snapshot.result && ready && ownerAvailable;
     const config: Config = {
       fen: snapshot?.fen || START_FEN,
       orientation,
@@ -358,7 +437,7 @@ export default function App() {
     else boardApi.current.set(config);
     boardElement.current.dataset.theme = boardTheme;
     return () => { /* Keep board instance mounted between state updates. */ };
-  }, [snapshot, orientation, isOwner, me, legalDests, requestMove, boardTheme]);
+  }, [snapshot, orientation, localColor, legalDests, requestMove, boardTheme, ready, ownerAvailable]);
 
   useEffect(() => () => { boardApi.current?.destroy(); engineRef.current?.dispose(); }, []);
 
@@ -378,8 +457,9 @@ export default function App() {
     }
   }, [tick, snapshot, isOwner, publishState]);
 
-  const displayedWhite = snapshot ? Math.max(0, snapshot.whiteMs - (gameRef.current.turn() === 'w' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
-  const displayedBlack = snapshot ? Math.max(0, snapshot.blackMs - (gameRef.current.turn() === 'b' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
+  const sideToMove = snapshot?.fen.split(' ')[1] || 'w';
+  const displayedWhite = snapshot ? Math.max(0, snapshot.whiteMs - (sideToMove === 'w' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
+  const displayedBlack = snapshot ? Math.max(0, snapshot.blackMs - (sideToMove === 'b' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
 
   const startEngine = async () => {
     if (!snapshot || !isOwner || snapshot.mode !== 'computer') return;
@@ -459,10 +539,11 @@ export default function App() {
       games: [{ id: snapshot.gameId, result: snapshot.result, mode: snapshot.mode, moves: snapshot.san.length, date: new Date().toISOString() }, ...record.games].slice(0, 50) };
     const delta = mine === 'win' ? 12 : mine === 'loss' ? -12 : 0;
     const nextRating = Math.max(100, rating + delta);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- completed-game results must update local statistics.
     setRecord(nextRecord); setRating(nextRating);
     localStorage.setItem('f4t-chess-record', JSON.stringify(nextRecord));
     localStorage.setItem('f4t-chess-rating', String(nextRating));
-  }, [snapshot?.result, snapshot?.gameId]);
+  }, [snapshot?.result, snapshot?.gameId, snapshot?.whiteId, snapshot?.blackId, snapshot?.mode, snapshot?.san, me?.id, record, rating]);
 
   const recognizedOpening = useMemo(() => {
     const moves = (snapshot?.san || []).slice(0, 6).join(' ');
@@ -500,17 +581,17 @@ export default function App() {
             {activeTab === 'game' && <><div className="board-column">
               <div className="player-strip">
                 <div className="player-ident"><div className="avatar">♟</div><div><strong>{blackName}</strong><small>{snapshot?.blackId === 'STOCKFISH' ? 'Computer opponent' : 'Black'}</small></div></div>
-                <div className={`clock ${snapshot && gameRef.current.turn() === 'b' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedBlack)}</div>
+                <div className={`clock ${snapshot && sideToMove === 'b' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedBlack)}</div>
               </div>
               <div className="board-frame"><div className="board" ref={boardElement} /></div>
               <div className="player-strip">
                 <div className="player-ident"><div className="avatar white-avatar">♙</div><div><strong>{whiteName}</strong><small>White</small></div></div>
-                <div className={`clock ${snapshot && gameRef.current.turn() === 'w' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedWhite)}</div>
+                <div className={`clock ${snapshot && sideToMove === 'w' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedWhite)}</div>
               </div>
             </div>
             <div className="below-board">
               <span className="turn-label">{snapshot?.status || notice}</span>
-              <div className="board-options"><button className="subtle-button" onClick={() => setOrientation(o => o === 'white' ? 'black' : 'white')}>⇅ Flip board</button><select aria-label="Board theme" value={boardTheme} onChange={e => setBoardTheme(e.target.value as any)}><option value="classic">Classic</option><option value="blue">Ocean</option><option value="mono">Monochrome</option></select><button className="subtle-button" onClick={() => setSoundEnabled(v => !v)}>{soundEnabled ? 'Sound on' : 'Sound off'}</button></div>
+              <div className="board-options"><button className="subtle-button" onClick={() => setOrientationOverride(orientation === 'white' ? 'black' : 'white')}>⇅ Flip board</button><select aria-label="Board theme" value={boardTheme} onChange={e => setBoardTheme(e.target.value as any)}><option value="classic">Classic</option><option value="blue">Ocean</option><option value="mono">Monochrome</option></select><button className="subtle-button" onClick={() => setSoundEnabled(v => !v)}>{soundEnabled ? 'Sound on' : 'Sound off'}</button></div>
             </div></>}
             {activeTab === 'analysis' && <section className="feature-panel"><span className="eyebrow">STOCKFISH LAB</span><h2>Position analysis</h2><p>Analyze the current board position with the local Stockfish engine.</p><button className="primary-button" onClick={() => void analyzePosition()}>Analyze position</button><div className="analysis-result">{analysis}</div>{analysisBestMove && <div className="analysis-result"><b>Best move (UCI):</b> {analysisBestMove}</div>}<label className="field-label">AI strength · {skillLevel}/20</label><input type="range" min="0" max="20" value={skillLevel} onChange={e => setSkillLevel(Number(e.target.value))}/><p className="muted">The strength setting is used for new Stockfish turns. Analysis runs locally in your browser.</p></section>}
             {activeTab === 'training' && <section className="feature-panel"><TrainingPanel /><div className="training-row"><b>Opening detected in current match</b><span>{recognizedOpening}</span></div></section>}
@@ -536,6 +617,7 @@ export default function App() {
                     {!isOwner && <p className="muted">The OWNER starts room matches.</p>}
                   </div>
                 ) : <button className="primary-button" disabled={!isOwner || !ready} onClick={() => startGame()}>Start vs Stockfish <span>→</span></button>}
+                {snapshot?.result && <button className="primary-button" disabled={!ready} onClick={() => sendAction('REMATCH')}>{isOwner ? 'Start rematch' : 'Request rematch'} <span>→</span></button>}
                 {!isOwner && <p className="muted">Only the session OWNER can start a match.</p>}
               </section>
             ) : (
@@ -546,7 +628,6 @@ export default function App() {
                   <button onClick={() => sendAction('DRAW_OFFER')}>Offer draw</button>
                   <button onClick={() => sendAction('RESIGN')}>Resign</button>
                   <button onClick={undo} disabled={!isOwner || !snapshot.san.length}>Undo move</button>
-                  <button onClick={() => sendAction('REMATCH')} disabled={!isOwner}>Rematch</button>
                 </div>
                 {snapshot.mode === 'computer' && <div className="engine-card"><div className="engine-icon">♟</div><div><b>Stockfish engine</b><small>{engineStatus}</small></div></div>}
               </section>
@@ -562,7 +643,7 @@ export default function App() {
             <section className="panel-card room-card">
               <div className="panel-heading"><div><span className="eyebrow">FREE4TALK SESSION</span><h2>Players in app</h2></div><span className="move-count">{participants.length}</span></div>
               {participants.map(p => <div className="room-player" key={p.id}><iframe title="Participant name" src={participantName(p.id)} /><span className={p.role === 'OWNER' ? 'role-owner' : ''}>{p.role}</span></div>)}
-              <p className="muted tiny">{notice}</p>
+              <p className="muted tiny">{ownerAvailable ? 'Session OWNER available.' : 'Session OWNER unavailable — waiting for the original OWNER. No automatic transfer.'}</p><p className="muted tiny">{notice}</p>
             </section>
             <section className="panel-card chat-card">
               <div className="panel-heading"><div><span className="eyebrow">ROOM CHAT</span><h2>Chess table</h2></div><span className="move-count">{chat.length}</span></div>

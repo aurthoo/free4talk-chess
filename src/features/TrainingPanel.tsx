@@ -18,11 +18,12 @@ export default function TrainingPanel() {
   const [attempts, setAttempts] = useState(0);
 
   const dests = useMemo(() => {
+    const position = new Chess(fen);
     const map = new Map<Square, Square[]>();
-    game.current.board().forEach((row, r) => row.forEach((piece, c) => {
-      if (!piece || piece.color !== game.current.turn()) return;
+    position.board().forEach((row, r) => row.forEach((piece, c) => {
+      if (!piece || piece.color !== position.turn()) return;
       const from = `${'abcdefgh'[c]}${8-r}` as Square;
-      const moves = game.current.moves({ square: from, verbose: true }) as Move[];
+      const moves = position.moves({ square: from, verbose: true }) as Move[];
       if (moves.length) map.set(from, moves.map(move => move.to));
     }));
     return map;

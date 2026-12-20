@@ -34,12 +34,12 @@ test('supports kingside castling when the path is clear and safe', () => {
 test('supports en passant capture', () => {
   const chess = new Chess();
   for (const move of ['e4', 'a6', 'e5', 'd5', 'exd6']) chess.move(move);
-  assert.equal(chess.get('d5'), null);
+  assert.equal(chess.get('d5'), undefined);
   assert.equal(chess.get('d6').color, 'w');
 });
 
 test('supports explicit pawn promotion', () => {
-  const chess = new Chess('8/P7/8/8/8/8/7k/7K w - - 0 1');
+  const chess = new Chess('7k/P7/8/8/8/8/8/7K w - - 0 1');
   const move = chess.move({ from: 'a7', to: 'a8', promotion: 'q' });
   assert.equal(move.promotion, 'q');
   assert.equal(chess.get('a8').type, 'q');

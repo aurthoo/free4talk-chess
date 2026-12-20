@@ -15,7 +15,7 @@ pnpm test
 pnpm build
 ```
 
-The Node built-in test runner covers standard chess rules, Free4Talk bridge source/origin/handshake invariants, and runtime validation of app messages and snapshots. Source-level protocol checks are useful regression guards, but they do not replace browser-level message simulation or a real Free4Talk session.
+The Node built-in test runner covers standard chess rules, Free4Talk bridge source/origin/handshake invariants, runtime validation of app messages and snapshots, owner-side authorization of revisioned move and game-action requests, pure game-action transitions, and in-memory peer convergence simulation. The current repository has pre-existing Prettier violations across multiple untouched files; CI reports formatting separately without blocking tests/build while that baseline is cleaned up. The chess-rules suite also includes corrected en-passant and promotion fixtures for `chess.js` 1.4.0. Source-level protocol checks are useful regression guards, but they do not replace browser-level message simulation or a real Free4Talk session.
 
 ## Local development
 
@@ -32,14 +32,20 @@ Use two separate Free4Talk accounts in the same room. Enable Developer Mode by a
 - [ ] Both clients complete the host handshake and see the same participant/session state.
 - [ ] Only the OWNER can start a shared game and publish authoritative state.
 - [ ] Guest can request a legal move; owner validates and broadcasts it.
+- [ ] White and Black clients see their own assigned color at the bottom of the board; spectators use the default White orientation.
+- [ ] After White's opening move, the Black guest can move a legal black piece; both clients converge on the same FEN and turn.
 - [ ] Out-of-turn, illegal, malformed, duplicate, stale-revision and non-player move requests are rejected.
 - [ ] Both clients converge on identical FEN, turn, move list, clocks and result after each accepted action.
 - [ ] Captures, castling, en passant, promotion, checkmate and draw rules work from both player perspectives.
 - [ ] Draw offer/acceptance, resignation, rematch and undo follow owner-authoritative rules.
-- [ ] Late app join receives the current state; reconnect behavior is explicit and does not fork the game.
-- [ ] OWNER closing the app does not silently elect competing owners; guests see a clear unavailable/waiting state.
+- [ ] Forged draw notices from guests, non-player offerers, wrong games and stale revisions are ignored.
+- [ ] Late app join receives the OWNER's current state when no local game exists.
+- [ ] Reconnect accepts only a newer revision for the same game or a newer game timestamp; duplicate, delayed and replayed snapshots cannot roll state backwards.
+- [ ] OWNER closing the app does not silently elect competing owners; guests see a clear unavailable/waiting state and cannot submit moves/actions until the original OWNER returns.
 - [ ] Spectators cannot submit moves or player-only actions.
 - [ ] Chat messages are bounded, rendered as text (not HTML), and delivered to intended participants.
+- [ ] A late join/reconnect receives the OWNER's bounded chat history; repeated live/history delivery does not duplicate messages.
+- [ ] Non-OWNER chat-history responses and malformed/oversized history payloads are ignored.
 - [ ] `MINIMIZED` mutes all app audio; returning to `NORMAL` restores user-enabled audio only.
 - [ ] PGN copy/download works and exported PGN reopens in a standard chess viewer.
 - [ ] Stockfish worker and WASM load from the deployed GitHub Pages subpath.

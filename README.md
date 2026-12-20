@@ -9,6 +9,7 @@ A browser-based chess app built for the **Free4Talk App Store External App ifram
 - Interactive Chessground board with real piece artwork, drag-and-drop and tap-to-move.
 - Standard chess rules through `chess.js`: legal moves, captures, castling, en passant, promotion, check, checkmate, stalemate and draws.
 - Free4Talk room multiplayer using the documented parent-window handshake and TCP app messages.
+- Revision-aware owner-side move and game-action authorization with duplicate/stale/unauthorized request rejection.
 - OWNER-authoritative game state: guest move requests are validated by the OWNER before broadcast.
 - Room participant selection, spectator view, draw offer/accept, resignation, rematch and room chat.
 - Player clocks, move history, board orientation/themes, sound controls and PGN copy/download.

@@ -212,7 +212,7 @@ export function useFree4TalkSession(options: UseFree4TalkSessionOptions) {
           const current = snapshotRef.current;
           if (participantsRef.current.find(participant => participant.id === sender)?.role !== 'OWNER' ||
               !current || data.gameId !== current.gameId) return;
-          setNotice(`Request rejected: ${data.reason.replaceAll('-', ' ')}. Please sync and try again.`);
+          setNotice(`Request rejected: ${data.reason.replace(/-/g, ' ')}. Please sync and try again.`);
         } else if (data.type === 'NOTICE') {
           const current = snapshotRef.current;
           const senderRole = participantsRef.current.find(participant => participant.id === sender)?.role;

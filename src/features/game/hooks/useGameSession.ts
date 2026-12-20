@@ -51,7 +51,7 @@ export function useGameSession(options: UseGameSessionOptions) {
   }, [snapshotRef, gameRef, setSnapshot, drawOfferRef, drawOfferFromRef, setDrawOffer, setDrawOfferFrom, setNotice, isOwner, ownerId]);
 
   const restoreOwnerSnapshot = useCallback((currentOwnerId: string, participants: Participant[]) => {
-    if (!isOwner || ownerId !== currentOwnerId || snapshotRef.current) return false;
+    if (!currentOwnerId || snapshotRef.current) return false;
     const stored = loadOwnerSnapshot(currentOwnerId, participants);
     if (!stored) return false;
     const now = Date.now();
@@ -59,10 +59,11 @@ export function useGameSession(options: UseGameSessionOptions) {
       turnStartedAt: stored.paused || stored.result ? null : now, updatedAt: now };
     installSnapshot(restored);
     if (snapshotRef.current?.gameId !== restored.gameId) return false;
+    saveOwnerSnapshot(currentOwnerId, restored);
     broadcast({ app: 'F4T_CHESS', type: 'STATE', snapshot: restored });
     setNotice('Your last room game was restored on this device. The clock resumes from its saved remaining time.');
     return true;
-  }, [isOwner, ownerId, snapshotRef, installSnapshot, broadcast, setNotice]);
+  }, [snapshotRef, installSnapshot, broadcast, setNotice]);
 
   const publishState = useCallback((next: GameSnapshot) => {
     if (!isOwner) return;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move } from 'chess.js';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
-import TrainingPanel from './features/TrainingPanel';
+import FeatureTabs, { type FeatureTab } from './features/game/components/FeatureTabs';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import GameSidebar from './features/game/components/GameSidebar';
 import { playMoveSound } from './features/game/utils/playMoveSound';
@@ -39,7 +39,7 @@ export default function App() {
   const processedActions = useRef(new Set<string>());
   const [boardTheme, setBoardTheme] = useState<BoardTheme>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
+  const [activeTab, setActiveTab] = useState<FeatureTab>('game');
   const processedRequests = useRef(new Set<string>());
   const handlersRef = useRef<any>({});
   const startGameRef = useRef<(opponentId?: string) => void>(() => {});
@@ -268,9 +268,18 @@ export default function App() {
               onBoardThemeChange={setBoardTheme}
               onToggleSound={() => setSoundEnabled(value => !value)}
             />}
-            {activeTab === 'analysis' && <section className="feature-panel"><span className="eyebrow">STOCKFISH LAB</span><h2>Position analysis</h2><p>Analyze the current board position with the local Stockfish engine.</p><button className="primary-button" onClick={() => void analyzePosition(snapshot?.fen || new Chess().fen())}>Analyze position</button><div className="analysis-result">{analysis}</div>{analysisBestMove && <div className="analysis-result"><b>Best move (UCI):</b> {analysisBestMove}</div>}<label className="field-label">AI strength · {skillLevel}/20</label><input type="range" min="0" max="20" value={skillLevel} onChange={e => setSkillLevel(Number(e.target.value))}/><p className="muted">The strength setting is used for new Stockfish turns. Analysis runs locally in your browser.</p></section>}
-            {activeTab === 'training' && <section className="feature-panel"><TrainingPanel /><div className="training-row"><b>Opening detected in current match</b><span>{recognizedOpening}</span></div></section>}
-            {activeTab === 'stats' && <section className="feature-panel"><span className="eyebrow">YOUR PROGRESS</span><h2>Chess statistics</h2><div className="stats-grid"><div><b>{rating}</b><span>Local rating</span></div><div><b>{record.wins}</b><span>Wins</span></div><div><b>{record.losses}</b><span>Losses</span></div><div><b>{record.draws}</b><span>Draws</span></div></div><h3>Recent games</h3>{record.games.length ? record.games.slice(0,8).map((game:any) => <div className="training-row" key={game.id}><b>{game.result}</b><span>{game.mode === 'computer' ? 'vs Stockfish' : 'Room game'} · {game.moves} moves · {new Date(game.date).toLocaleDateString()}</span></div>) : <p className="muted">Completed games will be recorded on this device.</p>}<p className="muted">Statistics and rating are stored locally in this browser, not as a Free4Talk account ranking.</p></section>}
+            {activeTab !== 'game' && <FeatureTabs
+              activeTab={activeTab}
+              snapshot={snapshot}
+              analysis={analysis}
+              analysisBestMove={analysisBestMove}
+              skillLevel={skillLevel}
+              onAnalyze={fen => { void analyzePosition(fen); }}
+              onSkillLevelChange={setSkillLevel}
+              recognizedOpening={recognizedOpening}
+              rating={rating}
+              record={record}
+            />}
           </section>
 
           <GameSidebar

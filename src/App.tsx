@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type Move } from 'chess.js';
 import { START_FEN } from './chess/constants';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
-import { StockfishEngine } from './chess/engine';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
 import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY, mergeChatEntries } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
+import { useStockfish } from './features/game/hooks/useStockfish';
 import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
 
@@ -43,7 +43,6 @@ function playMoveSound(enabled: boolean, kind: 'move' | 'capture' | 'check' = 'm
 
 export default function App() {
   const bridgeRef = useRef<Free4TalkBridge | null>(null);
-  const engineRef = useRef<StockfishEngine | null>(null);
   const gameRef = useRef(new Chess());
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const meRef = useRef<{ id: string; role: Role } | null>(null);
@@ -58,7 +57,6 @@ export default function App() {
   const [clockMinutes, setClockMinutes] = useState(5);
   const [orientationOverride, setOrientationOverride] = useState<'white' | 'black' | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
-  const [engineStatus, setEngineStatus] = useState('Stockfish ready when requested');
   const [drawOffer, setDrawOffer] = useState(false);
   const [drawOfferFrom, setDrawOfferFrom] = useState<string | null>(null);
   const drawOfferRef = useRef(false);
@@ -71,15 +69,24 @@ export default function App() {
   const chatRef = useRef<ChatEntry[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
-  const [analysis, setAnalysis] = useState('Run analysis to evaluate the current position.');
-  const [analysisBestMove, setAnalysisBestMove] = useState('');
-  const [skillLevel, setSkillLevel] = useState(8);
   const [rating, setRating] = useState(() => Number(localStorage.getItem('f4t-chess-rating') || 1200));
   const [record, setRecord] = useState(() => { try { return JSON.parse(localStorage.getItem('f4t-chess-record') || '{"wins":0,"losses":0,"draws":0,"games":[]}'); } catch { return { wins: 0, losses: 0, draws: 0, games: [] as any[] }; } });
   const processedRequests = useRef(new Set<string>());
   const recordedGames = useRef(new Set<string>());
   const handlersRef = useRef<any>({});
   const startGameRef = useRef<(opponentId?: string) => void>(() => {});
+
+  const {
+    engineStatus,
+    analysis,
+    analysisBestMove,
+    skillLevel,
+    setSkillLevel,
+    playBestMove,
+    analyzePosition,
+  } = useStockfish({
+    onBestMove: uci => commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]),
+  });
 
   const isOwner = me?.role === 'OWNER';
   const ownerAvailable = isSessionOwnerAvailable(me?.role || null, participants);
@@ -408,8 +415,6 @@ export default function App() {
     return () => { unsubscribe(); bridge.destroy(); };
   }, []);
 
-  useEffect(() => () => { engineRef.current?.dispose(); }, []);
-
   useEffect(() => {
     const timer = window.setInterval(() => setTick(Date.now()), 250);
     return () => window.clearInterval(timer);
@@ -429,39 +434,6 @@ export default function App() {
   const sideToMove = snapshot?.fen.split(' ')[1] || 'w';
   const displayedWhite = snapshot ? Math.max(0, snapshot.whiteMs - (sideToMove === 'w' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
   const displayedBlack = snapshot ? Math.max(0, snapshot.blackMs - (sideToMove === 'b' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
-
-  const startEngine = async () => {
-    if (!snapshot || !isOwner || snapshot.mode !== 'computer') return;
-    try {
-      setEngineStatus('Starting Stockfish…');
-      if (!engineRef.current) engineRef.current = new StockfishEngine();
-      await engineRef.current.start();
-      setEngineStatus('Stockfish is analyzing…');
-      let unsubscribe = () => {};
-      unsubscribe = engineRef.current.onLine(line => {
-        if (line.bestMove && snapshotRef.current?.gameId === snapshot.gameId) {
-          unsubscribe();
-          const uci = line.bestMove;
-          commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]);
-          setEngineStatus('Stockfish played.');
-        }
-      });
-      engineRef.current.command('setoption name Skill Level value ' + skillLevel);
-      engineRef.current.command(`position fen ${snapshot.fen}`);
-      engineRef.current.command(`go depth ${Math.max(5, Math.round(7 + skillLevel * 0.9))}`);
-    } catch (error) {
-      setEngineStatus('Could not start Stockfish. Check browser worker/WASM loading.');
-      console.error(error);
-    }
-  };
-
-  useEffect(() => {
-    if (!snapshot || snapshot.mode !== 'computer' || !isOwner || snapshot.result) return;
-    if (gameRef.current.turn() === 'b' && snapshot.blackId === 'STOCKFISH') {
-      const timer = window.setTimeout(() => { void startEngine(); }, 350);
-      return () => window.clearTimeout(timer);
-    }
-  }, [snapshot, isOwner]);
 
   const undo = () => {
     if (!isOwner || !snapshot || snapshot.result) return;
@@ -567,7 +539,7 @@ export default function App() {
               onBoardThemeChange={setBoardTheme}
               onToggleSound={() => setSoundEnabled(value => !value)}
             />}
-            {activeTab === 'analysis' && <section className="feature-panel"><span className="eyebrow">STOCKFISH LAB</span><h2>Position analysis</h2><p>Analyze the current board position with the local Stockfish engine.</p><button className="primary-button" onClick={() => void analyzePosition()}>Analyze position</button><div className="analysis-result">{analysis}</div>{analysisBestMove && <div className="analysis-result"><b>Best move (UCI):</b> {analysisBestMove}</div>}<label className="field-label">AI strength · {skillLevel}/20</label><input type="range" min="0" max="20" value={skillLevel} onChange={e => setSkillLevel(Number(e.target.value))}/><p className="muted">The strength setting is used for new Stockfish turns. Analysis runs locally in your browser.</p></section>}
+            {activeTab === 'analysis' && <section className="feature-panel"><span className="eyebrow">STOCKFISH LAB</span><h2>Position analysis</h2><p>Analyze the current board position with the local Stockfish engine.</p><button className="primary-button" onClick={() => void analyzePosition(snapshot?.fen || new Chess().fen())}>Analyze position</button><div className="analysis-result">{analysis}</div>{analysisBestMove && <div className="analysis-result"><b>Best move (UCI):</b> {analysisBestMove}</div>}<label className="field-label">AI strength · {skillLevel}/20</label><input type="range" min="0" max="20" value={skillLevel} onChange={e => setSkillLevel(Number(e.target.value))}/><p className="muted">The strength setting is used for new Stockfish turns. Analysis runs locally in your browser.</p></section>}
             {activeTab === 'training' && <section className="feature-panel"><TrainingPanel /><div className="training-row"><b>Opening detected in current match</b><span>{recognizedOpening}</span></div></section>}
             {activeTab === 'stats' && <section className="feature-panel"><span className="eyebrow">YOUR PROGRESS</span><h2>Chess statistics</h2><div className="stats-grid"><div><b>{rating}</b><span>Local rating</span></div><div><b>{record.wins}</b><span>Wins</span></div><div><b>{record.losses}</b><span>Losses</span></div><div><b>{record.draws}</b><span>Draws</span></div></div><h3>Recent games</h3>{record.games.length ? record.games.slice(0,8).map((game:any) => <div className="training-row" key={game.id}><b>{game.result}</b><span>{game.mode === 'computer' ? 'vs Stockfish' : 'Room game'} · {game.moves} moves · {new Date(game.date).toLocaleDateString()}</span></div>) : <p className="muted">Completed games will be recorded on this device.</p>}<p className="muted">Statistics and rating are stored locally in this browser, not as a Free4Talk account ranking.</p></section>}
           </section>

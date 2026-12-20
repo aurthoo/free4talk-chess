@@ -64,7 +64,7 @@ export default function App() {
   const [notice, setNotice] = useState('Connecting to Free4Talk…');
   const [mode, setMode] = useState<GameMode>('room');
   const [clockMinutes, setClockMinutes] = useState(5);
-  const [orientation, setOrientation] = useState<'white' | 'black'>('white');
+  const [orientationOverride, setOrientationOverride] = useState<'white' | 'black' | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
   const [engineStatus, setEngineStatus] = useState('Stockfish ready when requested');
   const [drawOffer, setDrawOffer] = useState(false);
@@ -95,6 +95,7 @@ export default function App() {
   const localColor = snapshot && me
     ? getAssignedPlayerColor(snapshot.whiteId, snapshot.blackId, me.id)
     : null;
+  const orientation = orientationOverride || localColor || 'white';
   const sendToOwner = useCallback((data: AppMessage) => {
     const owner = participantsRef.current.find(p => p.role === 'OWNER');
     if (owner && meRef.current?.id !== owner.id) bridgeRef.current?.send(owner.id, data, 'TCP');
@@ -416,10 +417,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setOrientation(localColor || 'white');
-  }, [localColor]);
-
-  useEffect(() => {
     if (!boardElement.current) return;
     const sideToMove = gameRef.current.turn() === 'w' ? 'white' : 'black';
     const canMove = !!snapshot && !!localColor && localColor === sideToMove && !snapshot.result && ready && ownerAvailable;
@@ -594,7 +591,7 @@ export default function App() {
             </div>
             <div className="below-board">
               <span className="turn-label">{snapshot?.status || notice}</span>
-              <div className="board-options"><button className="subtle-button" onClick={() => setOrientation(o => o === 'white' ? 'black' : 'white')}>⇅ Flip board</button><select aria-label="Board theme" value={boardTheme} onChange={e => setBoardTheme(e.target.value as any)}><option value="classic">Classic</option><option value="blue">Ocean</option><option value="mono">Monochrome</option></select><button className="subtle-button" onClick={() => setSoundEnabled(v => !v)}>{soundEnabled ? 'Sound on' : 'Sound off'}</button></div>
+              <div className="board-options"><button className="subtle-button" onClick={() => setOrientationOverride(orientation === 'white' ? 'black' : 'white')}>⇅ Flip board</button><select aria-label="Board theme" value={boardTheme} onChange={e => setBoardTheme(e.target.value as any)}><option value="classic">Classic</option><option value="blue">Ocean</option><option value="mono">Monochrome</option></select><button className="subtle-button" onClick={() => setSoundEnabled(v => !v)}>{soundEnabled ? 'Sound on' : 'Sound off'}</button></div>
             </div></>}
             {activeTab === 'analysis' && <section className="feature-panel"><span className="eyebrow">STOCKFISH LAB</span><h2>Position analysis</h2><p>Analyze the current board position with the local Stockfish engine.</p><button className="primary-button" onClick={() => void analyzePosition()}>Analyze position</button><div className="analysis-result">{analysis}</div>{analysisBestMove && <div className="analysis-result"><b>Best move (UCI):</b> {analysisBestMove}</div>}<label className="field-label">AI strength · {skillLevel}/20</label><input type="range" min="0" max="20" value={skillLevel} onChange={e => setSkillLevel(Number(e.target.value))}/><p className="muted">The strength setting is used for new Stockfish turns. Analysis runs locally in your browser.</p></section>}
             {activeTab === 'training' && <section className="feature-panel"><TrainingPanel /><div className="training-row"><b>Opening detected in current match</b><span>{recognizedOpening}</span></div></section>}

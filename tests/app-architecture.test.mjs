@@ -18,8 +18,8 @@ test('application delegates Chessground rendering to the game feature', () => {
 
 test('game board owns and disposes its Chessground instance', () => {
   assert.match(board, /Chessground\(elementRef\.current, config\)/);
-  assert.match(board, /boardRef\.current\.set\(config\)/);
-  assert.match(board, /boardRef\.current\?\.destroy\(\)/);
+  assert.ok(board.includes('boardRef.current.set(config)'));
+  assert.ok(board.includes('boardRef.current?.destroy()'));
 });
 
 test('manual orientation does not change the assigned player's movable color', () => {

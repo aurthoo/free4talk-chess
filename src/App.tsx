@@ -173,7 +173,6 @@ export default function App() {
   const {
     legalDests,
     pendingPromotion,
-    setPendingPromotion,
     requestMove,
     choosePromotion,
   } = useMoveController({

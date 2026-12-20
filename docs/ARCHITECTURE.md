@@ -25,7 +25,7 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/features/game/utils/playMoveSound.ts` | Plays optional local move/capture/check audio. |
 | `src/free4talk/participantName.ts` | Builds the host-provided participant-name iframe URL. |
 | `src/chess/constants.ts` | Shared standard-chess constants such as the initial FEN. |
-| `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
+| `src/free4talk/protocol.ts` | Injectable strict-origin `postMessage` bridge and documented host transport envelope; the production default remains the browser window. |
 | `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |
 | `src/free4talk/messageRouter.ts` | Thin ordered dispatcher that validates the outer envelope and delegates each message family. |
 | `src/free4talk/handlers/hostMessages.ts` | Handles host identity, participant list, display mode and READY events. |
@@ -59,7 +59,7 @@ Stockfish runs in a same-origin Web Worker using the single-threaded WASM distri
 
 ## Data flow
 
-1. `useFree4TalkSession` constructs the bridge and registers its listener.
+1. `useFree4TalkSession` constructs the bridge and registers its listener. The bridge lifecycle is injectable so tests can exercise the same production listener/handshake code with a deterministic host-window harness.
 2. The session hook sends the app's one-time `READY` notification.
 3. Receive `ME`, participant list, display mode, then host `READY`.
 4. Enable room interactions only after host `READY`.

@@ -168,7 +168,7 @@ test('application delegates snapshot installation and authoritative move commits
 test('inbound Free4Talk routing delegates protocol families to focused handlers', () => {
   assert.match(sessionHook, /createFree4TalkMessageHandler/);
   assert.doesNotMatch(sessionHook, /authorizeMoveRequest|authorizeGameAction|isAppMessage/);
-  assert.match(messageRouter, /message\\.from/);
+  assert.match(messageRouter, /message\.from/);
   assert.match(messageRouter, /const incoming = \{ sender, data \}/);
   assert.match(messageRouter, /handleHostMessage/);
   assert.match(messageRouter, /handleSyncMessage/);

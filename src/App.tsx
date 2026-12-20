@@ -6,10 +6,9 @@ import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
 import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY, mergeChatEntries } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
-import GameBoard from './features/game/components/GameBoard';
+import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
-const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 function makeSnapshot(mode: GameMode, whiteId: string, blackId: string | 'STOCKFISH', seconds: number): GameSnapshot {
   const chess = new Chess();
@@ -19,10 +18,6 @@ function makeSnapshot(mode: GameMode, whiteId: string, blackId: string | 'STOCKF
     initialSeconds: seconds, whiteMs: seconds * 1000, blackMs: seconds * 1000,
     turnStartedAt: Date.now(), paused: false, updatedAt: Date.now()
   };
-}
-function fmt(ms: number) {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 function participantName(id: string) {
   return `https://www.free4talk.com/external-app-client.html?type=name&id=${encodeURIComponent(id)}&fontSize=13px&fontWeight=600&color=%23e8edf5`;
@@ -69,7 +64,7 @@ export default function App() {
   const drawOfferFromRef = useRef<string | null>(null);
   const processedActions = useRef(new Set<string>());
   const [tick, setTick] = useState(() => Date.now());
-  const [boardTheme, setBoardTheme] = useState<'classic' | 'blue' | 'mono'>('classic');
+  const [boardTheme, setBoardTheme] = useState<BoardTheme>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [chat, setChat] = useState<ChatEntry[]>([]);
   const chatRef = useRef<ChatEntry[]>([]);
@@ -551,29 +546,26 @@ export default function App() {
             </div>
 
             <nav className="feature-tabs">{(['game','analysis','training','stats'] as const).map(tab => <button key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab === 'game' ? 'Play' : tab === 'analysis' ? 'Analysis' : tab === 'training' ? 'Training' : 'My stats'}</button>)}</nav>
-            {activeTab === 'game' && <><div className="board-column">
-              <div className="player-strip">
-                <div className="player-ident"><div className="avatar">♟</div><div><strong>{blackName}</strong><small>{snapshot?.blackId === 'STOCKFISH' ? 'Computer opponent' : 'Black'}</small></div></div>
-                <div className={`clock ${snapshot && sideToMove === 'b' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedBlack)}</div>
-              </div>
-              <div className="board-frame"><GameBoard
-                fen={snapshot?.fen || START_FEN}
-                orientation={orientation}
-                playerColor={localColor}
-                legalDests={legalDests}
-                canMove={!!snapshot && !!localColor && localColor === (sideToMove === 'w' ? 'white' : 'black') && !snapshot.result && ready && ownerAvailable}
-                boardTheme={boardTheme}
-                onMove={requestMove}
-              /></div>
-              <div className="player-strip">
-                <div className="player-ident"><div className="avatar white-avatar">♙</div><div><strong>{whiteName}</strong><small>White</small></div></div>
-                <div className={`clock ${snapshot && sideToMove === 'w' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedWhite)}</div>
-              </div>
-            </div>
-            <div className="below-board">
-              <span className="turn-label">{snapshot?.status || notice}</span>
-              <div className="board-options"><button className="subtle-button" onClick={() => setOrientationOverride(orientation === 'white' ? 'black' : 'white')}>⇅ Flip board</button><select aria-label="Board theme" value={boardTheme} onChange={e => setBoardTheme(e.target.value as any)}><option value="classic">Classic</option><option value="blue">Ocean</option><option value="mono">Monochrome</option></select><button className="subtle-button" onClick={() => setSoundEnabled(v => !v)}>{soundEnabled ? 'Sound on' : 'Sound off'}</button></div>
-            </div></>}
+            {activeTab === 'game' && <GameBoardPanel
+              snapshot={snapshot}
+              whiteName={whiteName}
+              blackName={blackName}
+              displayedWhite={displayedWhite}
+              displayedBlack={displayedBlack}
+              sideToMove={sideToMove === 'b' ? 'b' : 'w'}
+              orientation={orientation}
+              playerColor={localColor}
+              legalDests={legalDests}
+              ready={ready}
+              ownerAvailable={ownerAvailable}
+              boardTheme={boardTheme}
+              soundEnabled={soundEnabled}
+              notice={notice}
+              onMove={requestMove}
+              onFlip={() => setOrientationOverride(orientation === 'white' ? 'black' : 'white')}
+              onBoardThemeChange={setBoardTheme}
+              onToggleSound={() => setSoundEnabled(value => !value)}
+            />}
             {activeTab === 'analysis' && <section className="feature-panel"><span className="eyebrow">STOCKFISH LAB</span><h2>Position analysis</h2><p>Analyze the current board position with the local Stockfish engine.</p><button className="primary-button" onClick={() => void analyzePosition()}>Analyze position</button><div className="analysis-result">{analysis}</div>{analysisBestMove && <div className="analysis-result"><b>Best move (UCI):</b> {analysisBestMove}</div>}<label className="field-label">AI strength · {skillLevel}/20</label><input type="range" min="0" max="20" value={skillLevel} onChange={e => setSkillLevel(Number(e.target.value))}/><p className="muted">The strength setting is used for new Stockfish turns. Analysis runs locally in your browser.</p></section>}
             {activeTab === 'training' && <section className="feature-panel"><TrainingPanel /><div className="training-row"><b>Opening detected in current match</b><span>{recognizedOpening}</span></div></section>}
             {activeTab === 'stats' && <section className="feature-panel"><span className="eyebrow">YOUR PROGRESS</span><h2>Chess statistics</h2><div className="stats-grid"><div><b>{rating}</b><span>Local rating</span></div><div><b>{record.wins}</b><span>Wins</span></div><div><b>{record.losses}</b><span>Losses</span></div><div><b>{record.draws}</b><span>Draws</span></div></div><h3>Recent games</h3>{record.games.length ? record.games.slice(0,8).map((game:any) => <div className="training-row" key={game.id}><b>{game.result}</b><span>{game.mode === 'computer' ? 'vs Stockfish' : 'Room game'} · {game.moves} moves · {new Date(game.date).toLocaleDateString()}</span></div>) : <p className="muted">Completed games will be recorded on this device.</p>}<p className="muted">Statistics and rating are stored locally in this browser, not as a Free4Talk account ranking.</p></section>}

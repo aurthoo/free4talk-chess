@@ -20,11 +20,12 @@ export function handleHostMessage(context: RouterContext, message: { cmd: string
     participantsRef.current = list;
     context.setParticipants(list);
     if (meRef.current?.role === 'OWNER') {
+      context.handlersRef.current.restoreOwnerSnapshot(meRef.current.id, list);
       const recipients = list.filter(p => p.id !== meRef.current?.id).map(p => p.id);
       if (recipients.length && snapshotRef.current)
         bridge.send(recipients, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
       if (recipients.length)
-        bridge.send(recipients, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
+        bridge.send(recipients, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY), hasActiveGame: snapshotRef.current !== null }, 'TCP');
     } else if (meRef.current?.role === 'GUEST') {
       const recovery = getGuestSyncRecovery(list, snapshotRef.current !== null);
       context.setNotice(recovery.notice);

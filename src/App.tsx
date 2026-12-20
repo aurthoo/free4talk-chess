@@ -83,7 +83,6 @@ export default function App() {
       gameRef.current = chess;
       snapshotRef.current = next;
       setSnapshot(next);
-      setPendingPromotion(null);
       drawOfferRef.current = false;
       drawOfferFromRef.current = null;
       setDrawOffer(false);

@@ -13,7 +13,7 @@ export type AppMessage =
   | { app: 'F4T_CHESS'; type: 'MOVE_REQUEST'; gameId: string; revision: number; from: string; to: string; promotion?: string; requestId: string }
   | { app: 'F4T_CHESS'; type: 'REJECT'; gameId: string; requestId: string; reason: string; revision: number }
   | { app: 'F4T_CHESS'; type: 'ACTION'; gameId: string; revision: number; requestId: string; action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH' }
-  | { app: 'F4T_CHESS'; type: 'NOTICE'; text: string; offerer?: string }
+  | { app: 'F4T_CHESS'; type: 'NOTICE'; gameId: string; revision: number; text: string; offerer: string }
   | { app: 'F4T_CHESS'; type: 'CHAT'; text: string; messageId: string; at: number };
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -43,7 +43,7 @@ export function isAppMessage(v: unknown): v is AppMessage {
       (v.promotion === undefined || ['q', 'r', 'b', 'n'].includes(String(v.promotion)));
     case 'ACTION': return str(v.gameId, 80) && Number.isSafeInteger(v.revision) && Number(v.revision) >= 0 && str(v.requestId, 80) && ['RESIGN', 'DRAW_OFFER', 'DRAW_ACCEPT', 'REMATCH'].includes(String(v.action));
     case 'REJECT': return str(v.gameId, 80) && str(v.requestId, 80) && str(v.reason, 80) && Number.isSafeInteger(v.revision) && Number(v.revision) >= 0;
-    case 'NOTICE': return str(v.text, 300) && (v.offerer === undefined || str(v.offerer, 128));
+    case 'NOTICE': return str(v.gameId, 80) && Number.isSafeInteger(v.revision) && Number(v.revision) >= 0 && str(v.text, 300) && str(v.offerer, 128);
     case 'CHAT': return str(v.text, 300) && str(v.messageId, 80) && num(v.at);
     default: return false;
   }

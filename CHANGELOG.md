@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Show an explicit OWNER-unavailable state and disable guest move/action requests until the original OWNER returns; never elect a replacement.
 - Correct existing en-passant and pawn-promotion fixtures so they use `chess.js`'s actual empty-square return value and a legal king position.
 - Pin TypeScript 6.0.3 to restore compatibility with the configured `typescript-eslint` release.
 - Refactor render-time ref access in the app and training panel so the current React Hooks lint rules pass.

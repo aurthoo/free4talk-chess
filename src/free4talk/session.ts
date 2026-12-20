@@ -1,3 +1,19 @@
+
+import type { ChatEntry } from '../chess/validation';
+
+export const MAX_CHAT_HISTORY = 25;
+
+/** Merge chat delivered live and during reconnect without duplicating messages. */
+export function mergeChatEntries(existing: readonly ChatEntry[], incoming: readonly ChatEntry[]): ChatEntry[] {
+  const byId = new Map<string, ChatEntry>();
+  for (const entry of [...existing, ...incoming]) {
+    if (!byId.has(entry.id)) byId.set(entry.id, entry);
+  }
+  return [...byId.values()]
+    .sort((a, b) => a.at - b.at)
+    .slice(-MAX_CHAT_HISTORY);
+}
+
 export type SyncSnapshotMeta = { gameId: string; revision?: number; updatedAt: number };
 export type SnapshotSyncDecision =
   | { accepted: true }

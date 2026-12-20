@@ -11,6 +11,8 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/main.tsx` | React entry point and Chessground CSS imports. |
 | `src/App.tsx` | Application composition and cross-feature orchestration; feature UI and integrations should live in focused modules. |
 | `src/features/game/components/GameBoard.tsx` | Owns the Chessground DOM node, board instance lifecycle, orientation, legal destinations and move callback wiring. |
+| `src/features/game/components/GameBoardPanel.tsx` | Composes player strips, clocks, board presentation, orientation/theme controls and sound toggle. |
+| `src/chess/constants.ts` | Shared standard-chess constants such as the initial FEN. |
 | `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
 | `src/features/TrainingPanel.tsx` | Training/puzzle UI. |

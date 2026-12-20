@@ -1,5 +1,5 @@
 import { isAppMessage } from '../chess/validation';
-import type { DisplayMode, Participant, Role, Free4TalkBridge } from './protocol';
+import type { DisplayMode, Participant, Free4TalkBridge } from './protocol';
 import type { MutableRefObject } from 'react';
 import type { ChatEntry, GameSnapshot } from '../chess/validation';
 import type { Chess } from 'chess.js';

@@ -6,6 +6,7 @@ import type { Config } from '@lichess-org/chessground/config';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { StockfishEngine } from './chess/engine';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
+import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
 import { isSessionOwnerAvailable } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
@@ -253,17 +254,20 @@ export default function App() {
     if (isOwner) {
       const s = snapshotRef.current;
       if (action === 'RESIGN') {
-        const whiteResigns = s.whiteId === me?.id;
-        publishState({ ...s, result: whiteResigns ? '0-1' : '1-0', status: whiteResigns ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
+        const next = resignGame(s, me?.id || '', Date.now());
+        if (next) publishState(next);
       } else if (action === 'DRAW_OFFER') {
-        if (drawOfferRef.current) return;
-        drawOfferRef.current = true; drawOfferFromRef.current = me?.id || null; setDrawOffer(true); setDrawOfferFrom(me?.id || null);
-        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: me?.id });
+        const offerer = offerDraw(s, me?.id || '', drawOfferFromRef.current);
+        if (!offerer) return;
+        drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
+        handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer });
         setNotice('Draw offer sent.');
       } else if (action === 'DRAW_ACCEPT') {
-        if (!drawOfferRef.current || drawOfferFromRef.current === me?.id) return;
-        handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
-      } else if (action === 'REMATCH' && s.result) startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
+        const next = acceptDraw(s, me?.id || '', drawOfferFromRef.current, Date.now());
+        if (next) handlersRef.current.publishState(next);
+      } else if (action === 'REMATCH' && canRequestRematch(s, me?.id || '')) {
+        startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
+      }
     } else {
       sendToOwner({
         app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId,
@@ -342,13 +346,17 @@ export default function App() {
             return;
           }
           if (data.action === 'RESIGN') {
-            handlersRef.current.publishState({ ...s, result: sender === s.whiteId ? '0-1' : '1-0', status: sender === s.whiteId ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
+            const next = resignGame(s, sender, Date.now());
+            if (next) handlersRef.current.publishState(next);
           } else if (data.action === 'DRAW_OFFER') {
-            drawOfferRef.current = true; drawOfferFromRef.current = sender; setDrawOffer(true); setDrawOfferFrom(sender);
-            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: sender });
+            const offerer = offerDraw(s, sender, drawOfferFromRef.current);
+            if (!offerer) return;
+            drawOfferRef.current = true; drawOfferFromRef.current = offerer; setDrawOffer(true); setDrawOfferFrom(offerer);
+            handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer });
           } else if (data.action === 'DRAW_ACCEPT') {
-            handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
-          } else if (data.action === 'REMATCH') {
+            const next = acceptDraw(s, sender, drawOfferFromRef.current, Date.now());
+            if (next) handlersRef.current.publishState(next);
+          } else if (data.action === 'REMATCH' && canRequestRematch(s, sender)) {
             startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
           }
         } else if (data.type === 'REJECT') {

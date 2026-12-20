@@ -4,6 +4,7 @@ import {
   createOwnerSyncResponse,
   decideIncomingSnapshot,
   getGuestSyncRecovery,
+  getOwnerSyncStatusNotice,
   MAX_CHAT_HISTORY,
 } from '../src/free4talk/session.ts';
 
@@ -90,6 +91,7 @@ test('OWNER sync response is restricted to current participants and includes cur
   assert.equal(response[1].message.type, 'CHAT_HISTORY');
   assert.equal(response[1].message.entries.length, MAX_CHAT_HISTORY);
   assert.equal(response[1].message.entries[0].id, 'chat-5');
+  assert.equal(response[1].message.hasActiveGame, true);
 });
 
 test('OWNER can recover bounded chat history when no game snapshot exists', () => {
@@ -105,7 +107,10 @@ test('OWNER can recover bounded chat history when no game snapshot exists', () =
     app: 'F4T_CHESS',
     type: 'CHAT_HISTORY',
     entries: [],
+    hasActiveGame: false,
   });
+  assert.match(getOwnerSyncStatusNotice(false), /no active game was restored/);
+  assert.equal(getOwnerSyncStatusNotice(true), null);
 });
 
 test('reconnected guest installs only newer snapshots from the current OWNER', () => {
@@ -125,4 +130,18 @@ test('reconnected guest installs only newer snapshots from the current OWNER', (
     current,
     incoming: snapshot(5, 5000),
   }), { accepted: true });
+});
+
+test('OWNER restart without a snapshot reports no active game without clearing guest state', () => {
+  const lastKnownGuestSnapshot = snapshot(7, 7000);
+  const response = createOwnerSyncResponse({
+    senderId: 'guest-1',
+    participants,
+    snapshot: null,
+    chatHistory: [],
+  });
+
+  assert.equal(response[0].message.hasActiveGame, false);
+  assert.equal(lastKnownGuestSnapshot.revision, 7);
+  assert.match(getOwnerSyncStatusNotice(response[0].message.hasActiveGame), /last received board is kept locally/);
 });

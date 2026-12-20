@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type Move } from 'chess.js';
+import { START_FEN } from './chess/constants';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { StockfishEngine } from './chess/engine';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';

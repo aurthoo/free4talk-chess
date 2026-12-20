@@ -1,3 +1,8 @@
+## Unreleased
+
+- Require revisioned, idempotent game-action requests and validate guest resignation, draw-offer, draw-acceptance and rematch requests on the OWNER.
+- Reject invalid action transitions and report rejection reasons to the requesting client.
+
 # Changelog
 
 ## 0.3.1 — Playable standard chess and multiplayer baseline

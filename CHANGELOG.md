@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Extracted the Chessground lifecycle into `features/game/components/GameBoard.tsx` and moved the board/player/clock presentation and controls into `GameBoardPanel.tsx`.
+- Extracted the Chessground lifecycle into `features/game/components/GameBoard.tsx` and moved board presentation into `GameBoardPanel.tsx`. Moved Stockfish, game-clock, local-statistics and chat orchestration into focused hooks, and extracted snapshot, audio and participant-name helpers.
 
 - Automatically orient each player's board to their assigned color, default spectators to White, and guard move submission against local-color/FEN-turn mismatches. Add a regression test for a legal Black guest move after White's opening.
 

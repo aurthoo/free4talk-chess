@@ -253,13 +253,14 @@ export default function App() {
         const whiteResigns = s.whiteId === me?.id;
         publishState({ ...s, result: whiteResigns ? '0-1' : '1-0', status: whiteResigns ? 'White resigned — Black wins' : 'Black resigned — White wins', turnStartedAt: null });
       } else if (action === 'DRAW_OFFER') {
+        if (drawOfferRef.current) return;
         drawOfferRef.current = true; drawOfferFromRef.current = me?.id || null; setDrawOffer(true); setDrawOfferFrom(me?.id || null);
         handlersRef.current.broadcast({ app: 'F4T_CHESS', type: 'NOTICE', text: 'Your opponent offers a draw.', offerer: me?.id });
         setNotice('Draw offer sent.');
       } else if (action === 'DRAW_ACCEPT') {
         if (!drawOfferRef.current || drawOfferFromRef.current === me?.id) return;
         handlersRef.current.publishState({ ...s, result: '1/2-1/2', status: 'Draw agreed', turnStartedAt: null });
-      } else if (action === 'REMATCH') startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
+      } else if (action === 'REMATCH' && s.result) startGame(s.mode === 'room' ? (s.blackId as string) : undefined);
     } else {
       if (action === 'DRAW_ACCEPT') sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0, requestId: crypto.randomUUID(), action });
       else sendToOwner({ app: 'F4T_CHESS', type: 'ACTION', gameId: snapshotRef.current.gameId, action });
@@ -562,6 +563,7 @@ export default function App() {
                     {!isOwner && <p className="muted">The OWNER starts room matches.</p>}
                   </div>
                 ) : <button className="primary-button" disabled={!isOwner || !ready} onClick={() => startGame()}>Start vs Stockfish <span>→</span></button>}
+                {snapshot?.result && <button className="primary-button" disabled={!ready} onClick={() => sendAction('REMATCH')}>{isOwner ? 'Start rematch' : 'Request rematch'} <span>→</span></button>}
                 {!isOwner && <p className="muted">Only the session OWNER can start a match.</p>}
               </section>
             ) : (
@@ -572,7 +574,6 @@ export default function App() {
                   <button onClick={() => sendAction('DRAW_OFFER')}>Offer draw</button>
                   <button onClick={() => sendAction('RESIGN')}>Resign</button>
                   <button onClick={undo} disabled={!isOwner || !snapshot.san.length}>Undo move</button>
-                  <button onClick={() => sendAction('REMATCH')} disabled={!isOwner}>Rematch</button>
                 </div>
                 {snapshot.mode === 'computer' && <div className="engine-card"><div className="engine-icon">♟</div><div><b>Stockfish engine</b><small>{engineStatus}</small></div></div>}
               </section>

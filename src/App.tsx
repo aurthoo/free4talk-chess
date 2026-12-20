@@ -5,6 +5,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { StockfishEngine } from './chess/engine';
+import { authorizeMoveRequest } from './chess/authority';
 import TrainingPanel from './features/TrainingPanel';
 import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
 
@@ -192,7 +193,7 @@ export default function App() {
     }
     if (isOwner) commitMove(from, to);
     else sendToOwner({
-      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId,
+      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0,
       from, to, requestId: crypto.randomUUID()
     });
   }, [commitMove, isOwner, sendToOwner]);
@@ -203,7 +204,7 @@ export default function App() {
     setPendingPromotion(null);
     if (isOwner) commitMove(from, to, piece);
     else sendToOwner({
-      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId,
+      app: 'F4T_CHESS', type: 'MOVE_REQUEST', gameId: snapshotRef.current.gameId, revision: snapshotRef.current.revision || 0,
       from, to, promotion: piece, requestId: crypto.randomUUID()
     });
   };
@@ -296,16 +297,23 @@ export default function App() {
           // Only the current Free4Talk OWNER may publish authoritative state.
           if (participantsRef.current.find(p => p.id === sender)?.role === 'OWNER') handlersRef.current.installSnapshot(data.snapshot);
         } else if (data.type === 'MOVE_REQUEST' && meRef.current?.role === 'OWNER') {
-          if (!snapshotRef.current || data.gameId !== snapshotRef.current.gameId) return;
-          if (typeof data.requestId !== 'string' || processedRequests.current.has(data.requestId)) return;
-          processedRequests.current.add(data.requestId);
-          if (processedRequests.current.size > 1000) {
-            const oldest = processedRequests.current.values().next().value;
-            if (oldest) processedRequests.current.delete(oldest);
-          }
+          if (!snapshotRef.current) return;
           const s = snapshotRef.current;
           const expectedPlayer = gameRef.current.turn() === 'w' ? s.whiteId : s.blackId;
-          if (sender !== expectedPlayer || expectedPlayer === 'STOCKFISH') return;
+          const decision = authorizeMoveRequest({
+            request: data,
+            senderId: sender,
+            expectedPlayerId: expectedPlayer,
+            gameId: s.gameId,
+            revision: s.revision || 0,
+            gameFinished: !!s.result,
+            processedRequestIds: processedRequests.current
+          });
+          if (!decision.accepted) {
+            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
+              requestId: data.requestId, reason: decision.reason, revision: s.revision || 0 }, 'TCP');
+            return;
+          }
           const before = gameRef.current.history().length;
           try {
             const move = gameRef.current.move({ from: data.from, to: data.to, ...(data.promotion ? { promotion: data.promotion } : {}) });

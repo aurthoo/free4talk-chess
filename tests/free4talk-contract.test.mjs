@@ -6,6 +6,11 @@ const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.met
 const session = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
 const router = await readFile(new URL('../src/free4talk/messageRouter.ts', import.meta.url), 'utf8');
 const gameSession = await readFile(new URL('../src/features/game/hooks/useGameSession.ts', import.meta.url), 'utf8');
+const hostMessages = await readFile(new URL('../src/free4talk/handlers/hostMessages.ts', import.meta.url), 'utf8');
+const syncMessages = await readFile(new URL('../src/free4talk/handlers/syncMessages.ts', import.meta.url), 'utf8');
+const moveMessages = await readFile(new URL('../src/free4talk/handlers/moveMessages.ts', import.meta.url), 'utf8');
+const gameActionMessages = await readFile(new URL('../src/free4talk/handlers/gameActionMessages.ts', import.meta.url), 'utf8');
+const chatMessages = await readFile(new URL('../src/free4talk/handlers/chatMessages.ts', import.meta.url), 'utf8');
 
 test('bridge pins the documented Free4Talk parent origin', () => {
   assert.match(bridge, /PARENT_ORIGIN\s*=\s*'https:\/\/www\.free4talk\.com'/);

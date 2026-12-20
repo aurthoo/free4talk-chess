@@ -1,4 +1,4 @@
-import { createOwnerSyncResponse, getGuestSyncRecovery, MAX_CHAT_HISTORY } from '../session';
+import { getGuestSyncRecovery, MAX_CHAT_HISTORY } from '../session';
 import type { RouterContext } from './types';
 import type { Participant, Role } from '../protocol';
 

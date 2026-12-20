@@ -44,7 +44,7 @@ export interface UseFree4TalkSessionOptions {
 }
 
 export function createFree4TalkMessageHandler(options: UseFree4TalkSessionOptions, bridge: Free4TalkBridge) {
-  const { bridgeRef, meRef, participantsRef, snapshotRef, gameRef, chatRef, processedRequests, processedActions, drawOfferRef, drawOfferFromRef, handlersRef, startGameRef, mergeIncomingChat, mergeChatHistory, setMe, setParticipants, setDisplayMode, setReady, setNotice, setDrawOffer, setDrawOfferFrom, } = options;
+  const { meRef, participantsRef, snapshotRef, gameRef, chatRef, processedRequests, processedActions, drawOfferRef, drawOfferFromRef, handlersRef, startGameRef, mergeIncomingChat, mergeChatHistory, setMe, setParticipants, setDisplayMode, setReady, setNotice, setDrawOffer, setDrawOfferFrom, } = options;
   return (rawMessage: unknown) => {
         if (!isBridgeMessage(rawMessage)) return;
         const message = rawMessage;

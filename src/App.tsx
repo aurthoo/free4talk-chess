@@ -71,7 +71,7 @@ export default function App() {
   const drawOfferRef = useRef(false);
   const drawOfferFromRef = useRef<string | null>(null);
   const processedActions = useRef(new Set<string>());
-  const [tick, setTick] = useState(Date.now());
+  const [tick, setTick] = useState(() => Date.now());
   const [boardTheme, setBoardTheme] = useState<'classic' | 'blue' | 'mono'>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [chat, setChat] = useState<ChatEntry[]>([]);
@@ -89,11 +89,6 @@ export default function App() {
 
   const isOwner = me?.role === 'OWNER';
   const roomGuests = participants.filter(p => p.role === 'GUEST');
-  const opponent = snapshot ? (snapshot.whiteId === me?.id ? snapshot.blackId : snapshot.whiteId) : null;
-  const isMyTurn = !!snapshot && !snapshot.result &&
-    (snapshot.fen.split(' ')[1] === (snapshot.whiteId === me?.id ? 'w' : 'b')) &&
-    (snapshot.mode === 'computer' || snapshot.whiteId === me?.id || snapshot.blackId === me?.id);
-
   const sendToOwner = useCallback((data: AppMessage) => {
     const owner = participantsRef.current.find(p => p.role === 'OWNER');
     if (owner && meRef.current?.id !== owner.id) bridgeRef.current?.send(owner.id, data, 'TCP');
@@ -165,7 +160,7 @@ export default function App() {
   }, [isOwner, publishState, soundEnabled, displayMode]);
 
   const legalDests = useMemo(() => {
-    const chess = gameRef.current;
+    const chess = new Chess(snapshot?.fen || START_FEN);
     const map = new Map<Square, Square[]>();
     chess.board().forEach((row, r) => row.forEach((piece, c) => {
       if (!piece) return;
@@ -174,7 +169,7 @@ export default function App() {
       if (moves.length) map.set(square, moves.map(m => m.to));
     }));
     return map;
-  }, [snapshot]);
+  }, [snapshot?.fen]);
 
   const commitMove = useCallback((from: string, to: string, promotion?: string) => {
     if (!snapshotRef.current || !isOwner) return;
@@ -222,8 +217,10 @@ export default function App() {
     publishState(next);
     setNotice(mode === 'computer' ? 'Game started against Stockfish.' : 'Game started. You are White.');
   }, [ready, isOwner, me, mode, clockMinutes, publishState]);
-  startGameRef.current = startGame;
-  handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
+  useEffect(() => {
+    startGameRef.current = startGame;
+    handlersRef.current = { installSnapshot, publishState, updateAfterMove, broadcast };
+  }, [startGame, installSnapshot, publishState, updateAfterMove, broadcast]);
 
   const exportPgn = () => {
     const pgn = snapshotRef.current?.pgn;
@@ -405,8 +402,9 @@ export default function App() {
     }
   }, [tick, snapshot, isOwner, publishState]);
 
-  const displayedWhite = snapshot ? Math.max(0, snapshot.whiteMs - (gameRef.current.turn() === 'w' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
-  const displayedBlack = snapshot ? Math.max(0, snapshot.blackMs - (gameRef.current.turn() === 'b' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
+  const sideToMove = snapshot?.fen.split(' ')[1] || 'w';
+  const displayedWhite = snapshot ? Math.max(0, snapshot.whiteMs - (sideToMove === 'w' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
+  const displayedBlack = snapshot ? Math.max(0, snapshot.blackMs - (sideToMove === 'b' && snapshot.turnStartedAt ? tick - snapshot.turnStartedAt : 0)) : clockMinutes * 60000;
 
   const startEngine = async () => {
     if (!snapshot || !isOwner || snapshot.mode !== 'computer') return;
@@ -486,10 +484,11 @@ export default function App() {
       games: [{ id: snapshot.gameId, result: snapshot.result, mode: snapshot.mode, moves: snapshot.san.length, date: new Date().toISOString() }, ...record.games].slice(0, 50) };
     const delta = mine === 'win' ? 12 : mine === 'loss' ? -12 : 0;
     const nextRating = Math.max(100, rating + delta);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- completed-game results must update local statistics.
     setRecord(nextRecord); setRating(nextRating);
     localStorage.setItem('f4t-chess-record', JSON.stringify(nextRecord));
     localStorage.setItem('f4t-chess-rating', String(nextRating));
-  }, [snapshot?.result, snapshot?.gameId]);
+  }, [snapshot?.result, snapshot?.gameId, snapshot?.whiteId, snapshot?.blackId, snapshot?.mode, snapshot?.san, me?.id, record, rating]);
 
   const recognizedOpening = useMemo(() => {
     const moves = (snapshot?.san || []).slice(0, 6).join(' ');
@@ -527,12 +526,12 @@ export default function App() {
             {activeTab === 'game' && <><div className="board-column">
               <div className="player-strip">
                 <div className="player-ident"><div className="avatar">♟</div><div><strong>{blackName}</strong><small>{snapshot?.blackId === 'STOCKFISH' ? 'Computer opponent' : 'Black'}</small></div></div>
-                <div className={`clock ${snapshot && gameRef.current.turn() === 'b' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedBlack)}</div>
+                <div className={`clock ${snapshot && sideToMove === 'b' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedBlack)}</div>
               </div>
               <div className="board-frame"><div className="board" ref={boardElement} /></div>
               <div className="player-strip">
                 <div className="player-ident"><div className="avatar white-avatar">♙</div><div><strong>{whiteName}</strong><small>White</small></div></div>
-                <div className={`clock ${snapshot && gameRef.current.turn() === 'w' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedWhite)}</div>
+                <div className={`clock ${snapshot && sideToMove === 'w' && !snapshot.result ? 'active' : ''}`}>{fmt(displayedWhite)}</div>
               </div>
             </div>
             <div className="below-board">

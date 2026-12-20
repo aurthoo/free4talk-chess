@@ -11,6 +11,9 @@ import { Free4TalkBridge, type DisplayMode, type Participant, type Role } from '
 type Identity = { id: string; role: Role };
 type BridgeMessage = { cmd: string; data?: unknown; from?: string };
 
+const isBridgeMessage = (value: unknown): value is BridgeMessage =>
+  isRecord(value) && typeof value.cmd === 'string';
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -56,7 +59,8 @@ export function useFree4TalkSession(options: UseFree4TalkSessionOptions) {
     const bridge = new Free4TalkBridge();
     bridgeRef.current = bridge;
 
-    const unsubscribe = bridge.subscribe((rawMessage: BridgeMessage) => {
+    const unsubscribe = bridge.subscribe((rawMessage: unknown) => {
+      if (!isBridgeMessage(rawMessage)) return;
       const message = rawMessage;
       if (message.cmd === 'ME' && isRecord(message.data) && typeof message.data.id === 'string' &&
           (message.data.role === 'OWNER' || message.data.role === 'GUEST')) {

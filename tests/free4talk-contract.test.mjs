@@ -11,6 +11,7 @@ const syncMessages = await readFile(new URL('../src/free4talk/handlers/syncMessa
 const moveMessages = await readFile(new URL('../src/free4talk/handlers/moveMessages.ts', import.meta.url), 'utf8');
 const gameActionMessages = await readFile(new URL('../src/free4talk/handlers/gameActionMessages.ts', import.meta.url), 'utf8');
 const chatMessages = await readFile(new URL('../src/free4talk/handlers/chatMessages.ts', import.meta.url), 'utf8');
+const noticeMessages = await readFile(new URL('../src/free4talk/handlers/noticeMessages.ts', import.meta.url), 'utf8');
 
 test('bridge pins the documented Free4Talk parent origin', () => {
   assert.match(bridge, /PARENT_ORIGIN\s*=\s*'https:\/\/www\.free4talk\.com'/);
@@ -61,4 +62,7 @@ test('host bridge lifecycle is separate from inbound message routing', () => {
   assert.match(gameActionMessages, /authorizeGameAction/);
   assert.match(chatMessages, /participantsRef\.current\.some/);
   assert.match(chatMessages, /participantsRef\.current\.find/);
+  assert.match(noticeMessages, /senderRole === 'OWNER'/);
+  assert.match(noticeMessages, /data\.revision === \(current\.revision \|\| 0\)/);
+  assert.match(noticeMessages, /validOfferer/);
 });

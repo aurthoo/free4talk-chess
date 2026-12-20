@@ -1,0 +1,8 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Chess: lint", "type": "shell", "command": "pnpm lint", "problemMatcher": [] },
+    { "label": "Chess: tests", "type": "shell", "command": "pnpm test", "problemMatcher": [] },
+    { "label": "Chess: build", "type": "shell", "command": "pnpm build", "problemMatcher": [] }
+  ]
+}

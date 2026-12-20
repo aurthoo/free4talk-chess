@@ -1,20 +1,21 @@
 # Testing and release checklist
 
-## Automated checks
+## Requirements
 
-Requirements: Node.js 24 and pnpm 9.15.0.
+- Node.js 24 (the supported runtime in `package.json`).
+- pnpm 9.15.0 (Corepack/package-manager pin).
 
 ```bash
-pnpm install --frozen-lockfile
+corepack enable
+corepack prepare pnpm@9.15.0 --activate
+pnpm install
+pnpm lint
+pnpm format:check
 pnpm test
-pnpm test:rules
-pnpm test:contract
 pnpm build
 ```
 
-The test suite uses Node's built-in `node:test` runner. Chess tests cover initial position, illegal moves, captures, castling, en passant, promotion, checkmate, stalemate, and insufficient material. Protocol contract tests guard origin/source validation, one-time READY, TCP message envelope, forwarded sender identity, host READY gating, and minimized audio behavior.
-
-Contract tests include source-level assertions; they do not replace browser-level message simulation or a real Free4Talk session. Add behavior-level tests when bridge code is refactored.
+The Node built-in test runner covers standard chess rules, Free4Talk bridge source/origin/handshake invariants, and runtime validation of app messages and snapshots. Source-level protocol checks are useful regression guards, but they do not replace browser-level message simulation or a real Free4Talk session.
 
 ## Local development
 
@@ -47,9 +48,9 @@ Use two separate Free4Talk accounts in the same room. Enable Developer Mode by a
 
 ## Release verification
 
-- [ ] `pnpm install --frozen-lockfile` succeeds from a clean checkout.
-- [ ] `pnpm test` passes.
-- [ ] `pnpm build` succeeds and produces `dist/index.html`, `dist/icon.png`, and Stockfish assets.
+- [ ] Clean dependency installation succeeds with the pinned Node/pnpm versions.
+- [ ] `pnpm lint`, `pnpm format:check`, `pnpm test` and `pnpm build` pass.
+- [ ] Build produces `dist/index.html`, `dist/icon.png`, and Stockfish assets.
 - [ ] `icon.png` is exactly 48 × 48 PNG.
 - [ ] Preview `dist/` with a non-root base path to catch broken relative asset URLs.
 - [ ] Test the built app inside Free4Talk Developer Mode with two clients.

@@ -6,42 +6,10 @@ import type { Config } from '@lichess-org/chessground/config';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { StockfishEngine } from './chess/engine';
 import TrainingPanel from './features/TrainingPanel';
+import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
 
-type GameMode = 'room' | 'computer';
 type ChatEntry = { id: string; from: string; text: string; at: number };
-type GameSnapshot = {
-  version: 1;
-  gameId: string;
-  fen: string;
-  pgn: string;
-  san: string[];
-  status: string;
-  result: string | null;
-  whiteId: string;
-  blackId: string | 'STOCKFISH';
-  mode: GameMode;
-  initialSeconds: number;
-  whiteMs: number;
-  blackMs: number;
-  turnStartedAt: number | null;
-  paused: boolean;
-  updatedAt: number;
-  /** Monotonic host revision; absent only in older v1 snapshots. */
-  revision?: number;
-};
-type AppMessage =
-  | { app: 'F4T_CHESS'; type: 'HELLO'; version: 1 }
-  | { app: 'F4T_CHESS'; type: 'SYNC_REQUEST'; version: 1 }
-  | { app: 'F4T_CHESS'; type: 'START'; snapshot: GameSnapshot }
-  | { app: 'F4T_CHESS'; type: 'MOVE_REQUEST'; gameId: string; from: string; to: string; promotion?: string; requestId: string }
-  | { app: 'F4T_CHESS'; type: 'ACTION'; gameId: string; action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH' }
-  | { app: 'F4T_CHESS'; type: 'STATE'; snapshot: GameSnapshot }
-  | { app: 'F4T_CHESS'; type: 'NOTICE'; text: string; offerer?: string }
-  | { app: 'F4T_CHESS'; type: 'CHAT'; text: string; messageId: string; at: number };
-
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const isAppMessage = (value: any): value is AppMessage =>
-  value && value.app === 'F4T_CHESS' && typeof value.type === 'string';
 
 function makeSnapshot(mode: GameMode, whiteId: string, blackId: string | 'STOCKFISH', seconds: number): GameSnapshot {
   const chess = new Chess();
@@ -135,7 +103,7 @@ export default function App() {
   }, []);
 
   const installSnapshot = useCallback((next: GameSnapshot) => {
-    if (!next || next.version !== 1 || typeof next.fen !== 'string') return;
+    if (!isGameSnapshot(next)) return;
     if (snapshotRef.current && next.gameId === snapshotRef.current.gameId && (next.revision || 0) <= (snapshotRef.current.revision || 0)) return;
     try {
       const chess = new Chess(next.fen);
@@ -298,7 +266,7 @@ export default function App() {
     const bridge = new Free4TalkBridge();
     bridgeRef.current = bridge;
     const unsubscribe = bridge.subscribe(message => {
-      if (message.cmd === 'ME' && message.data && typeof message.data.id === 'string') {
+      if (message.cmd === 'ME' && message.data && typeof message.data.id === 'string' && (message.data.role === 'OWNER' || message.data.role === 'GUEST')) {
         const info = { id: message.data.id, role: message.data.role as Role };
         meRef.current = info; setMe(info);
       } else if (message.cmd === 'PARTICIPANT_LIST' && Array.isArray(message.data)) {
@@ -331,7 +299,10 @@ export default function App() {
           if (!snapshotRef.current || data.gameId !== snapshotRef.current.gameId) return;
           if (typeof data.requestId !== 'string' || processedRequests.current.has(data.requestId)) return;
           processedRequests.current.add(data.requestId);
-          if (processedRequests.current.size > 500) processedRequests.current.clear();
+          if (processedRequests.current.size > 1000) {
+            const oldest = processedRequests.current.values().next().value;
+            if (oldest) processedRequests.current.delete(oldest);
+          }
           const s = snapshotRef.current;
           const expectedPlayer = gameRef.current.turn() === 'w' ? s.whiteId : s.blackId;
           if (sender !== expectedPlayer || expectedPlayer === 'STOCKFISH') return;

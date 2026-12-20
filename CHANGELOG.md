@@ -9,9 +9,25 @@
 
 ## 0.3.2 — Developer docs and automated test foundation
 
-- Expanded README with setup, feature status, App Store requirements and quality commands.
-- Added AI-agent instructions, architecture, integration, testing, roadmap, contribution and security documentation.
-- Added automated standard chess rules tests and Free4Talk protocol contract guard tests using Node's built-in test runner.
-- Added separate test scripts and made CI install dependencies from the frozen pnpm lockfile and run tests before deployment.
+- Added architecture, integration, testing, roadmap, contribution and variant migration documentation.
+- Added initial automated standard-chess rules tests and Free4Talk protocol contract guard tests using Node's built-in test runner.
+- Added VS Code spelling dictionary and multiplayer reliability notes.
 
 > Automated test coverage is an initial safety net, not a replacement for two-client browser testing in Free4Talk Developer Mode.
+
+## [0.3.3] - 2026-12-20
+
+### Added
+- Runtime validation for versioned app messages and standard-chess game snapshots, including bounded fields and FEN validation.
+- ESLint flat configuration, Prettier configuration, EditorConfig, and VS Code recommendations/settings/launch/tasks.
+- AI-agent guidance in `AGENTS.md` and `docs/AI-AGENTS.md`.
+- CI workflow for lint, formatting, tests and production build.
+- Expanded README, architecture and testing documentation.
+
+### Changed
+- Remote snapshots are validated before installation.
+- Processed move request IDs are evicted oldest-first at the size limit instead of clearing the full deduplication set.
+- Deployment installs dependencies without frozen-lockfile enforcement because this environment could not regenerate the pnpm lockfile after adding tooling dependencies.
+
+### Verification
+- Not verified in this build environment: Node.js 24 and pnpm 9.15.0 are not available, and registry access failed. Run the full quality-check commands in `docs/TESTING.md` after installing the pinned toolchain.

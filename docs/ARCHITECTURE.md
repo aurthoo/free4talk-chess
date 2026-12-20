@@ -39,3 +39,7 @@ Stockfish runs in a same-origin Web Worker using the single-threaded WASM distri
 5. Guests send action requests over Free4Talk `MESSAGE`/`TCP`.
 6. Owner checks sender, turn, game status, request validity and rules legality.
 7. Owner publishes a versioned state snapshot; peers install it.
+
+## Runtime validation boundary
+
+`src/chess/validation.ts` defines the current version-1 app message and snapshot contracts. It validates message discriminators, required fields, bounded strings/arrays/numbers, result and action enums, and standard-chess FEN before the React app installs a remote snapshot. OWNER still independently applies every requested move with `chess.js`; schema validation is not a substitute for authorization, turn checks or chess legality. Any protocol evolution must be versioned and tested for old/new client behavior.

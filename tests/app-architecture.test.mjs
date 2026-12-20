@@ -5,6 +5,10 @@ import { readFile } from 'node:fs/promises';
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const board = await readFile(new URL('../src/features/game/components/GameBoard.tsx', import.meta.url), 'utf8');
 const boardPanel = await readFile(new URL('../src/features/game/components/GameBoardPanel.tsx', import.meta.url), 'utf8');
+const stockfishHook = await readFile(new URL('../src/features/game/hooks/useStockfish.ts', import.meta.url), 'utf8');
+const clockHook = await readFile(new URL('../src/features/game/hooks/useGameClock.ts', import.meta.url), 'utf8');
+const statsHook = await readFile(new URL('../src/features/game/hooks/useLocalGameStats.ts', import.meta.url), 'utf8');
+const chatHook = await readFile(new URL('../src/features/chat/hooks/useRoomChat.ts', import.meta.url), 'utf8');
 
 test('application delegates Chessground rendering to the game feature', () => {
   assert.match(app, /from '\.\/features\/game\/components\/GameBoardPanel'/);
@@ -28,4 +32,21 @@ test('game board panel keeps player color independent from visual orientation', 
   assert.match(boardPanel, /orientation,\s*playerColor/);
   assert.match(boardPanel, /playerColor\s*===\s*\(sideToMove\s*===\s*'w'\s*\?\s*'white'\s*:\s*'black'\)/);
   assert.match(boardPanel, /<GameBoard/);
+});
+
+test('application delegates engine, clock, statistics and chat state to feature hooks', () => {
+  assert.match(app, /useStockfish/);
+  assert.match(app, /useGameClock/);
+  assert.match(app, /useLocalGameStats/);
+  assert.match(app, /useRoomChat/);
+  assert.doesNotMatch(app, /new StockfishEngine/);
+  assert.doesNotMatch(app, /localStorage\.setItem\('f4t-chess-(record|rating)'/);
+  assert.doesNotMatch(app, /const sendChat =/);
+});
+
+test('feature hooks own their respective external lifecycles and persistence', () => {
+  assert.match(stockfishHook, /engineRef\.current\?\.dispose\(\)/);
+  assert.match(clockHook, /window\.setInterval/);
+  assert.match(statsHook, /localStorage\.setItem/);
+  assert.match(chatHook, /mergeChatEntries/);
 });

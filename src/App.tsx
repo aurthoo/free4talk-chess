@@ -7,11 +7,10 @@ import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from '
 import { StockfishEngine } from './chess/engine';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
-import { decideIncomingSnapshot, isSessionOwnerAvailable } from './free4talk/session';
+import { decideIncomingSnapshot, isSessionOwnerAvailable, MAX_CHAT_HISTORY, mergeChatEntries } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
-import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
+import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
-type ChatEntry = { id: string; from: string; text: string; at: number };
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 function makeSnapshot(mode: GameMode, whiteId: string, blackId: string | 'STOCKFISH', seconds: number): GameSnapshot {
@@ -77,6 +76,7 @@ export default function App() {
   const [boardTheme, setBoardTheme] = useState<'classic' | 'blue' | 'mono'>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [chat, setChat] = useState<ChatEntry[]>([]);
+  const chatRef = useRef<ChatEntry[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
   const [analysis, setAnalysis] = useState('Run analysis to evaluate the current position.');
@@ -243,7 +243,8 @@ export default function App() {
     if (!text || !me || !ready) return;
     const messageId = crypto.randomUUID();
     const entry: ChatEntry = { id: messageId, from: me.id, text, at: Date.now() };
-    setChat(current => [...current, entry].slice(-100));
+    chatRef.current = mergeChatEntries(chatRef.current, [entry]);
+    setChat(chatRef.current);
     broadcast({ app: 'F4T_CHESS', type: 'CHAT', text, messageId, at: entry.at });
     setChatDraft('');
   };
@@ -286,9 +287,10 @@ export default function App() {
       } else if (message.cmd === 'PARTICIPANT_LIST' && Array.isArray(message.data)) {
         const list = message.data.filter((p: any) => p && typeof p.id === 'string' && (p.role === 'OWNER' || p.role === 'GUEST')) as Participant[];
         participantsRef.current = list; setParticipants(list);
-        if (meRef.current?.role === 'OWNER' && snapshotRef.current) {
+        if (meRef.current?.role === 'OWNER') {
           const ids = list.filter(p => p.id !== meRef.current?.id).map(p => p.id);
-          if (ids.length) bridge.send(ids, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+          if (ids.length && snapshotRef.current) bridge.send(ids, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+          if (ids.length) bridge.send(ids, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
         } else if (meRef.current?.role === 'GUEST') {
           const owner = list.find(p => p.role === 'OWNER');
           if (owner) bridge.send(owner.id, { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 }, 'TCP');
@@ -306,7 +308,10 @@ export default function App() {
         const sender = String(message.from || '');
         if (!sender || sender === meRef.current?.id) return;
         if (data.type === 'HELLO' || data.type === 'SYNC_REQUEST') {
-          if (meRef.current?.role === 'OWNER' && snapshotRef.current) bridge.send(sender, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+          if (meRef.current?.role === 'OWNER') {
+            if (snapshotRef.current) bridge.send(sender, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
+            bridge.send(sender, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
+          }
         } else if (data.type === 'START' || data.type === 'STATE') {
           // Only the current Free4Talk OWNER may publish authoritative state.
           if (participantsRef.current.find(p => p.id === sender)?.role === 'OWNER') {
@@ -340,7 +345,12 @@ export default function App() {
           try {
             const move = gameRef.current.move({ from: data.from, to: data.to, ...(data.promotion ? { promotion: data.promotion } : {}) });
             if (move && gameRef.current.history().length === before + 1) handlersRef.current.updateAfterMove(move);
-          } catch { /* Invalid guest moves are rejected silently. */ }
+            else bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
+              requestId: data.requestId, reason: 'illegal-move', revision: s.revision || 0 }, 'TCP');
+          } catch {
+            bridge.send(sender, { app: 'F4T_CHESS', type: 'REJECT', gameId: s.gameId,
+              requestId: data.requestId, reason: 'illegal-move', revision: s.revision || 0 }, 'TCP');
+          }
         } else if (data.type === 'ACTION' && meRef.current?.role === 'OWNER' && snapshotRef.current) {
           const s = snapshotRef.current;
           const decision = authorizeGameAction({
@@ -368,6 +378,8 @@ export default function App() {
             startGameRef.current(s.mode === 'room' ? s.blackId as string : undefined);
           }
         } else if (data.type === 'REJECT') {
+          const current = snapshotRef.current;
+          if (participantsRef.current.find(p => p.id === sender)?.role !== 'OWNER' || !current || data.gameId !== current.gameId) return;
           setNotice(`Request rejected: ${data.reason.replaceAll('-', ' ')}. Please sync and try again.`);
         } else if (data.type === 'NOTICE') {
           const current = snapshotRef.current;
@@ -378,11 +390,16 @@ export default function App() {
           drawOfferRef.current = true; drawOfferFromRef.current = data.offerer;
           setDrawOffer(true); setDrawOfferFrom(data.offerer); setNotice(data.text);
         }
-        else if (data.type === 'CHAT' && typeof data.text === 'string' && typeof data.messageId === 'string') {
+        else if (data.type === 'CHAT') {
           if (!participantsRef.current.some(p => p.id === sender)) return;
-          setChat(current => current.some(item => item.id === data.messageId) ? current : [...current, {
-            id: data.messageId, from: sender, text: data.text.slice(0, 300), at: Number(data.at) || Date.now()
-          }].slice(-100));
+          chatRef.current = mergeChatEntries(chatRef.current, [{
+            id: data.messageId, from: sender, text: data.text, at: data.at
+          }]);
+          setChat(chatRef.current);
+        } else if (data.type === 'CHAT_HISTORY') {
+          if (participantsRef.current.find(p => p.id === sender)?.role !== 'OWNER') return;
+          chatRef.current = mergeChatEntries(chatRef.current, data.entries);
+          setChat(chatRef.current);
         }
       }
     });

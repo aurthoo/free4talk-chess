@@ -29,3 +29,12 @@ test('validates message variants and rejects unknown message types', () => {
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'UNRECOGNIZED' }), false);
   assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'CHAT', text: 'x'.repeat(301), messageId: 'm', at: 1 }), false);
 });
+
+
+test('validates bounded chat history sync and rejects malformed entries', () => {
+  const entry = { id: 'm1', from: 'owner-1', text: 'Hello', at: 1000 };
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: [entry] }), true);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: Array(26).fill(entry) }), false);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: [{ ...entry, text: 'x'.repeat(301) }] }), false);
+  assert.equal(isAppMessage({ app: 'F4T_CHESS', type: 'CHAT', text: 'hello', messageId: 'm1', at: -1 }), false);
+});

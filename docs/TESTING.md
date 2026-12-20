@@ -37,7 +37,7 @@ Use two separate Free4Talk accounts in the same room. Enable Developer Mode by a
 - [ ] Captures, castling, en passant, promotion, checkmate and draw rules work from both player perspectives.
 - [ ] Draw offer/acceptance, resignation, rematch and undo follow owner-authoritative rules.
 - [ ] Late app join receives the current state; reconnect behavior is explicit and does not fork the game.
-- [ ] OWNER closing the app does not silently elect competing owners; guests see a clear unavailable/waiting state.
+- [ ] OWNER closing the app does not silently elect competing owners; guests see a clear unavailable/waiting state and cannot submit moves/actions until the original OWNER returns.
 - [ ] Spectators cannot submit moves or player-only actions.
 - [ ] Chat messages are bounded, rendered as text (not HTML), and delivered to intended participants.
 - [ ] `MINIMIZED` mutes all app audio; returning to `NORMAL` restores user-enabled audio only.

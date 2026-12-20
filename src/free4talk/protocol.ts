@@ -10,8 +10,10 @@ export class Free4TalkBridge {
   private callbacks = new Set<Listener>();
   private readySent = false;
   private hostReady = false;
+  private readonly hostWindow: Pick<Window, 'parent' | 'addEventListener' | 'removeEventListener'>;
 
-  constructor(private readonly hostWindow: Pick<Window, 'parent' | 'addEventListener' | 'removeEventListener'> = window) {
+  constructor(hostWindow: Pick<Window, 'parent' | 'addEventListener' | 'removeEventListener'> = window) {
+    this.hostWindow = hostWindow;
     this.listener = (event: MessageEvent) => {
       if (event.source !== this.hostWindow.parent || event.origin !== PARENT_ORIGIN) return;
       const message = event.data;

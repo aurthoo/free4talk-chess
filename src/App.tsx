@@ -7,7 +7,7 @@ import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from '
 import { StockfishEngine } from './chess/engine';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
-import { isSessionOwnerAvailable } from './free4talk/session';
+import { decideIncomingSnapshot, isSessionOwnerAvailable } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
 
@@ -309,7 +309,15 @@ export default function App() {
           if (meRef.current?.role === 'OWNER' && snapshotRef.current) bridge.send(sender, { app: 'F4T_CHESS', type: 'STATE', snapshot: snapshotRef.current }, 'TCP');
         } else if (data.type === 'START' || data.type === 'STATE') {
           // Only the current Free4Talk OWNER may publish authoritative state.
-          if (participantsRef.current.find(p => p.id === sender)?.role === 'OWNER') handlersRef.current.installSnapshot(data.snapshot);
+          if (participantsRef.current.find(p => p.id === sender)?.role === 'OWNER') {
+            const current = snapshotRef.current;
+            const decision = decideIncomingSnapshot({
+              senderIsOwner: true,
+              current,
+              incoming: data.snapshot,
+            });
+            if (decision.accepted) handlersRef.current.installSnapshot(data.snapshot);
+          }
         } else if (data.type === 'MOVE_REQUEST' && meRef.current?.role === 'OWNER') {
           if (!snapshotRef.current) return;
           const s = snapshotRef.current;

@@ -1,48 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type Move } from 'chess.js';
 import { START_FEN } from './chess/constants';
+import { createGameSnapshot } from './chess/snapshot';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
+import { getParticipantNameUrl } from './free4talk/participantName';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
 import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
+import { playMoveSound } from './features/game/utils/playMoveSound';
 import { useStockfish } from './features/game/hooks/useStockfish';
 import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { useRoomChat } from './features/chat/hooks/useRoomChat';
 import { useGameClock } from './features/game/hooks/useGameClock';
-import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
+import { isAppMessage, isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
 
-
-function makeSnapshot(mode: GameMode, whiteId: string, blackId: string | 'STOCKFISH', seconds: number): GameSnapshot {
-  const chess = new Chess();
-  return {
-    version: 1, gameId: crypto.randomUUID(), fen: chess.fen(), pgn: '', san: [],
-    status: 'White to move', result: null, whiteId, blackId, mode,
-    initialSeconds: seconds, whiteMs: seconds * 1000, blackMs: seconds * 1000,
-    turnStartedAt: Date.now(), paused: false, updatedAt: Date.now()
-  };
-}
-function participantName(id: string) {
-  return `https://www.free4talk.com/external-app-client.html?type=name&id=${encodeURIComponent(id)}&fontSize=13px&fontWeight=600&color=%23e8edf5`;
-}
-function playMoveSound(enabled: boolean, kind: 'move' | 'capture' | 'check' = 'move') {
-  if (!enabled) return;
-  try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-    const context = new AudioContextClass();
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.value = kind === 'capture' ? 520 : kind === 'check' ? 660 : 420;
-    gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.07, context.currentTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.12);
-    oscillator.connect(gain); gain.connect(context.destination);
-    oscillator.start(); oscillator.stop(context.currentTime + 0.13);
-    oscillator.onended = () => void context.close();
-  } catch { /* Audio is an optional enhancement. */ }
-}
 
 export default function App() {
   const bridgeRef = useRef<Free4TalkBridge | null>(null);
@@ -251,7 +224,7 @@ export default function App() {
     const blackId = mode === 'computer' ? 'STOCKFISH' : opponentId;
     if (!blackId) { setNotice('Ask another participant to open Free4Talk Chess first.'); return; }
     if (mode === 'room' && !participantsRef.current.some(p => p.id === blackId && p.role === 'GUEST')) { setNotice('That opponent is no longer available. Choose someone currently in the app.'); return; }
-    const next = makeSnapshot(mode, me.id, blackId, clockMinutes * 60);
+    const next = createGameSnapshot(mode, me.id, blackId, clockMinutes * 60);
     gameRef.current = new Chess();
     publishState(next);
     setNotice(mode === 'computer' ? 'Game started against Stockfish.' : 'Game started. You are White.');
@@ -542,7 +515,7 @@ export default function App() {
 
             <section className="panel-card room-card">
               <div className="panel-heading"><div><span className="eyebrow">FREE4TALK SESSION</span><h2>Players in app</h2></div><span className="move-count">{participants.length}</span></div>
-              {participants.map(p => <div className="room-player" key={p.id}><iframe title="Participant name" src={participantName(p.id)} /><span className={p.role === 'OWNER' ? 'role-owner' : ''}>{p.role}</span></div>)}
+              {participants.map(p => <div className="room-player" key={p.id}><iframe title="Participant name" src={getParticipantNameUrl(p.id)} /><span className={p.role === 'OWNER' ? 'role-owner' : ''}>{p.role}</span></div>)}
               <p className="muted tiny">{ownerAvailable ? 'Session OWNER available.' : 'Session OWNER unavailable — waiting for the original OWNER. No automatic transfer.'}</p><p className="muted tiny">{notice}</p>
             </section>
             <section className="panel-card chat-card">

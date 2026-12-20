@@ -239,7 +239,7 @@ test('two-peer sequence converges across White and Black turns with replay and s
   assert.deepEqual(authorizeMoveRequest({
     request: blackRequest, senderId: 'guest-1', expectedPlayerId: 'guest-1',
     gameId: initial.gameId, revision: 3, gameFinished: false, processedRequestIds: processed,
-  }), { accepted: false, reason: 'duplicate-request' });
+  }), { accepted: false, reason: 'stale-revision' });
   assert.deepEqual(authorizeMoveRequest({
     request: { ...blackRequest, requestId: 'spectator-attempt' },
     senderId: 'spectator-1', expectedPlayerId: 'owner-1', gameId: initial.gameId,

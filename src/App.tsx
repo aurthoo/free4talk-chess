@@ -9,6 +9,7 @@ import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/tr
 import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
+import GameSidebar from './features/game/components/GameSidebar';
 import { playMoveSound } from './features/game/utils/playMoveSound';
 import { useStockfish } from './features/game/hooks/useStockfish';
 import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
@@ -471,65 +472,34 @@ export default function App() {
             {activeTab === 'stats' && <section className="feature-panel"><span className="eyebrow">YOUR PROGRESS</span><h2>Chess statistics</h2><div className="stats-grid"><div><b>{rating}</b><span>Local rating</span></div><div><b>{record.wins}</b><span>Wins</span></div><div><b>{record.losses}</b><span>Losses</span></div><div><b>{record.draws}</b><span>Draws</span></div></div><h3>Recent games</h3>{record.games.length ? record.games.slice(0,8).map((game:any) => <div className="training-row" key={game.id}><b>{game.result}</b><span>{game.mode === 'computer' ? 'vs Stockfish' : 'Room game'} · {game.moves} moves · {new Date(game.date).toLocaleDateString()}</span></div>) : <p className="muted">Completed games will be recorded on this device.</p>}<p className="muted">Statistics and rating are stored locally in this browser, not as a Free4Talk account ranking.</p></section>}
           </section>
 
-          <aside className="side-panel">
-            {!snapshot || snapshot.result ? (
-              <section className="panel-card setup-card">
-                <span className="eyebrow">NEW MATCH</span><h2>Start a game</h2>
-                <div className="segmented">
-                  <button className={mode === 'room' ? 'selected' : ''} onClick={() => setMode('room')}>Room player</button>
-                  <button className={mode === 'computer' ? 'selected' : ''} onClick={() => setMode('computer')}>vs Computer</button>
-                </div>
-                <label className="field-label">Time control</label>
-                <select value={clockMinutes} onChange={e => setClockMinutes(Number(e.target.value))}>
-                  <option value={1}>Bullet · 1 minute</option><option value={3}>Blitz · 3 minutes</option><option value={5}>Blitz · 5 minutes</option><option value={10}>Rapid · 10 minutes</option><option value={15}>Rapid · 15 minutes</option>
-                </select>
-                {mode === 'room' ? (
-                  <div className="participant-picker">
-                    <label className="field-label">Available app participants</label>
-                    {roomGuests.length ? roomGuests.map(p => <button className="participant-option" key={p.id} disabled={!isOwner || !ready} onClick={() => startGame(p.id)}><span className="avatar small">♟</span><span>{p.id === me?.id ? 'You' : 'Room participant'}</span><b>Challenge →</b></button>) : <p className="muted">Ask your opponent to open Free4Talk Chess. They will appear here after connecting.</p>}
-                    {!isOwner && <p className="muted">The OWNER starts room matches.</p>}
-                  </div>
-                ) : <button className="primary-button" disabled={!isOwner || !ready} onClick={() => startGame()}>Start vs Stockfish <span>→</span></button>}
-                {snapshot?.result && <button className="primary-button" disabled={!ready} onClick={() => sendAction('REMATCH')}>{isOwner ? 'Start rematch' : 'Request rematch'} <span>→</span></button>}
-                {!isOwner && <p className="muted">Only the session OWNER can start a match.</p>}
-              </section>
-            ) : (
-              <section className="panel-card">
-                <div className="panel-heading"><div><span className="eyebrow">MATCH CONTROLS</span><h2>Game actions</h2></div><span className="live-dot" /></div>
-                {drawOffer && drawOfferFrom !== me?.id && <button className="primary-button accept-draw" onClick={() => sendAction('DRAW_ACCEPT')}>Accept draw offer</button>}
-                <div className="action-grid">
-                  <button onClick={() => sendAction('DRAW_OFFER')}>Offer draw</button>
-                  <button onClick={() => sendAction('RESIGN')}>Resign</button>
-                  <button onClick={undo} disabled={!isOwner || !snapshot.san.length}>Undo move</button>
-                </div>
-                {snapshot.mode === 'computer' && <div className="engine-card"><div className="engine-icon">♟</div><div><b>Stockfish engine</b><small>{engineStatus}</small></div></div>}
-              </section>
-            )}
-
-            <section className="panel-card moves-card">
-              <div className="panel-heading"><div><span className="eyebrow">GAME RECORD</span><h2>Move history</h2></div><span className="move-count">{snapshot?.san.length || 0} plies</span></div>
-              {snapshot?.san.length ? <div className="move-list">{Array.from({ length: Math.ceil(snapshot.san.length / 2) }, (_, i) => <div className="move-row" key={i}><span>{i + 1}.</span><b>{snapshot.san[i * 2]}</b><b>{snapshot.san[i * 2 + 1] || '…'}</b></div>)}</div> : <p className="muted empty-moves">Moves will appear here once the game begins.</p>}
-              {snapshot?.pgn && <div className="pgn-actions"><button className="text-button" onClick={() => navigator.clipboard.writeText(snapshot.pgn)}>Copy PGN ↗</button><button className="text-button" onClick={exportPgn}>Download PGN ↓</button></div>}
-              {snapshot?.san.length ? <p className="muted tiny">Opening: {recognizedOpening}</p> : null}
-            </section>
-
-            <section className="panel-card room-card">
-              <div className="panel-heading"><div><span className="eyebrow">FREE4TALK SESSION</span><h2>Players in app</h2></div><span className="move-count">{participants.length}</span></div>
-              {participants.map(p => <div className="room-player" key={p.id}><iframe title="Participant name" src={getParticipantNameUrl(p.id)} /><span className={p.role === 'OWNER' ? 'role-owner' : ''}>{p.role}</span></div>)}
-              <p className="muted tiny">{ownerAvailable ? 'Session OWNER available.' : 'Session OWNER unavailable — waiting for the original OWNER. No automatic transfer.'}</p><p className="muted tiny">{notice}</p>
-            </section>
-            <section className="panel-card chat-card">
-              <div className="panel-heading"><div><span className="eyebrow">ROOM CHAT</span><h2>Chess table</h2></div><span className="move-count">{chat.length}</span></div>
-              <div className="chat-messages" aria-live="polite">
-                {chat.length ? chat.slice(-30).map(item => <div className="chat-message" key={item.id}><b>{item.from === me?.id ? 'You' : item.from === participants.find(p => p.role === 'OWNER')?.id ? 'Host' : 'Player'}</b><span>{item.text}</span></div>) : <p className="muted">Say hello to the players in this app session.</p>}
-              </div>
-              <form className="chat-compose" onSubmit={event => { event.preventDefault(); sendChat(); }}>
-                <input value={chatDraft} onChange={event => setChatDraft(event.target.value)} maxLength={300} placeholder="Message the room…" disabled={!ready}/>
-                <button type="submit" disabled={!ready || !chatDraft.trim()}>Send</button>
-              </form>
-              <p className="muted tiny">Messages use Free4Talk TCP and are visible to participants who have opened this app.</p>
-            </section>
-          </aside>
+          <GameSidebar
+            snapshot={snapshot}
+            mode={mode}
+            clockMinutes={clockMinutes}
+            isOwner={isOwner}
+            ready={ready}
+            meId={me?.id || null}
+            participants={participants}
+            ownerAvailable={ownerAvailable}
+            notice={notice}
+            drawOffer={drawOffer}
+            drawOfferFrom={drawOfferFrom}
+            engineStatus={engineStatus}
+            chat={chat}
+            chatDraft={chatDraft}
+            rating={rating}
+            record={record}
+            recognizedOpening={recognizedOpening}
+            onModeChange={setMode}
+            onClockMinutesChange={setClockMinutes}
+            onStartGame={startGame}
+            onAction={sendAction}
+            onUndo={undo}
+            onExportPgn={exportPgn}
+            onCopyPgn={() => { if (snapshot?.pgn) void navigator.clipboard.writeText(snapshot.pgn); }}
+            onChatDraftChange={setChatDraft}
+            onSendChat={sendChat}
+          />
         </div>
       )}
 

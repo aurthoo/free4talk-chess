@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Bind draw-offer notices to the active game and revision, require the sender to be the current OWNER, and ignore notices with invalid player identities.
+
 - Extract game-action state transitions into deterministic pure functions and cover a two-peer authoritative state-convergence flow.
 - Show an explicit OWNER-unavailable state and disable guest move/action requests until the original OWNER returns; never elect a replacement.
 - Correct existing en-passant and pawn-promotion fixtures so they use `chess.js`'s actual empty-square return value and a legal king position.

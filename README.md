@@ -74,7 +74,7 @@ The official App Store repository is authoritative for app requirements and host
 
 The bridge accepts host messages only when both `event.source === window.parent` and `event.origin === 'https://www.free4talk.com'`. It registers its listener before sending the one-time `{ cmd: 'READY' }` message and waits for the host's final `READY` before enabling room interactions. App-to-app messages use the documented `MESSAGE` envelope and TCP for reliable game state and moves.
 
-The Free4Talk OWNER is the only authority for room-game state. Guests send requests; the OWNER validates chess legality and broadcasts accepted snapshots. The app does not assume automatic owner transfer. Participant IDs are temporary room-scoped IDs, not account identities. Read [docs/FREE4TALK-INTEGRATION.md](docs/FREE4TALK-INTEGRATION.md) before changing this behavior.
+Inbound host, synchronization, move, game-action and chat messages are routed through focused, independently testable handlers. The Free4Talk OWNER is the only authority for room-game state. Guests send requests; the OWNER validates chess legality and broadcasts accepted snapshots. The app does not assume automatic owner transfer. Participant IDs are temporary room-scoped IDs, not account identities. Read [docs/FREE4TALK-INTEGRATION.md](docs/FREE4TALK-INTEGRATION.md) before changing this behavior.
 
 ## Architecture and roadmap
 

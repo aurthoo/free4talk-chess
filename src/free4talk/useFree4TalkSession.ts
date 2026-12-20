@@ -1,6 +1,6 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { Chess } from 'chess.js';
-import type { AppMessage, ChatEntry, GameSnapshot } from '../chess/validation';
+import type { ChatEntry, GameSnapshot } from '../chess/validation';
 import type { SessionHandlersRef } from './sessionHandlers';
 import { isAppMessage } from '../chess/validation';
 import { authorizeGameAction, authorizeMoveRequest } from '../chess/authority';

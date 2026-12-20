@@ -1,14 +1,17 @@
-import { decideIncomingSnapshot, MAX_CHAT_HISTORY } from '../session';
+import { createOwnerSyncResponse, decideIncomingSnapshot } from '../session';
 import type { RouterContext, SenderMessage } from './types';
 
 export function handleSyncMessage(context: RouterContext, { sender, data }: SenderMessage): boolean {
   if (data.type === 'HELLO' || data.type === 'SYNC_REQUEST') {
     if (!context.participantsRef.current.some(participant => participant.id === sender)) return true;
     if (context.meRef.current?.role === 'OWNER') {
-      if (context.snapshotRef.current)
-        context.bridge.send(sender, { app: 'F4T_CHESS', type: 'STATE', snapshot: context.snapshotRef.current }, 'TCP');
-      context.bridge.send(sender, { app: 'F4T_CHESS', type: 'CHAT_HISTORY',
-        entries: context.chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
+      const responses = createOwnerSyncResponse({
+        senderId: sender,
+        participants: context.participantsRef.current,
+        snapshot: context.snapshotRef.current,
+        chatHistory: context.chatRef.current,
+      });
+      responses.forEach(response => context.bridge.send(response.recipient, response.message, 'TCP'));
     }
     return true;
   }

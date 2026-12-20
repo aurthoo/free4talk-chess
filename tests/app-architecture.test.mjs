@@ -14,6 +14,7 @@ const chatHook = await readFile(new URL('../src/features/chat/hooks/useRoomChat.
 const moveHook = await readFile(new URL('../src/features/game/hooks/useMoveController.ts', import.meta.url), 'utf8');
 const opening = await readFile(new URL('../src/chess/opening.ts', import.meta.url), 'utf8');
 const actionsHook = await readFile(new URL('../src/features/game/hooks/useGameActions.ts', import.meta.url), 'utf8');
+const gameSessionHook = await readFile(new URL('../src/features/game/hooks/useGameSession.ts', import.meta.url), 'utf8');
 const sessionHook = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
 const sessionHandlers = await readFile(new URL('../src/free4talk/sessionHandlers.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
@@ -140,4 +141,19 @@ test('session and game action hooks use explicit handler contracts instead of an
   assert.match(bridge, /type Listener = \(message: unknown\) => void/);
   assert.doesNotMatch(bridge, /\bany\b/);
   assert.match(sessionHook, /isBridgeMessage/);
+});
+
+
+test('application delegates snapshot installation and authoritative move commits to useGameSession', () => {
+  assert.match(app, /useGameSession/);
+  assert.doesNotMatch(app, /const installSnapshot =/);
+  assert.doesNotMatch(app, /const publishState =/);
+  assert.doesNotMatch(app, /const updateAfterMove =/);
+  assert.doesNotMatch(app, /const commitMove =/);
+  assert.match(gameSessionHook, /isGameSnapshot/);
+  assert.match(gameSessionHook, /if \(!isOwner\) return/);
+  assert.match(gameSessionHook, /revision: Math\.max/);
+  assert.match(gameSessionHook, /chess\.undo\(\)/);
+  assert.match(gameSessionHook, /turnStartedAt/);
+  assert.match(gameSessionHook, /playMoveSound/);
 });

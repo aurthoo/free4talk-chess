@@ -27,6 +27,12 @@ The application is a Vite + React + TypeScript single-page app built into static
 | `src/chess/constants.ts` | Shared standard-chess constants such as the initial FEN. |
 | `src/free4talk/protocol.ts` | Strict-origin `postMessage` bridge and documented host transport envelope. |
 | `src/free4talk/useFree4TalkSession.ts` | Owns bridge lifecycle, host handshake events, peer synchronization and validated inbound app-message routing. |
+| `src/free4talk/messageRouter.ts` | Thin ordered dispatcher that validates the outer envelope and delegates each message family. |
+| `src/free4talk/handlers/hostMessages.ts` | Handles host identity, participant list, display mode and READY events. |
+| `src/free4talk/handlers/syncMessages.ts` | Handles HELLO/SYNC_REQUEST and OWNER-authorized revision-gated snapshots. |
+| `src/free4talk/handlers/moveMessages.ts` | Owns OWNER-side sender, turn, revision, replay and chess-legality checks for guest moves. |
+| `src/free4talk/handlers/gameActionMessages.ts` | Owns OWNER-side authorization and transitions for resignation, draw and rematch actions. |
+| `src/free4talk/handlers/chatMessages.ts` | Owns participant-gated live chat and OWNER-only chat-history ingestion. |
 | `src/free4talk/sessionHandlers.ts` | Defines the typed callback contract shared by the React app and Free4Talk session hook. |
 | `src/chess/engine.ts` | Local Stockfish worker lifecycle and UCI message handling. |
 | `src/features/TrainingPanel.tsx` | Training/puzzle UI. |

@@ -16,6 +16,7 @@ const opening = await readFile(new URL('../src/chess/opening.ts', import.meta.ur
 const actionsHook = await readFile(new URL('../src/features/game/hooks/useGameActions.ts', import.meta.url), 'utf8');
 const gameSessionHook = await readFile(new URL('../src/features/game/hooks/useGameSession.ts', import.meta.url), 'utf8');
 const sessionHook = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
+const messageRouter = await readFile(new URL('../src/free4talk/messageRouter.ts', import.meta.url), 'utf8');
 const sessionHandlers = await readFile(new URL('../src/free4talk/sessionHandlers.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
 
@@ -75,10 +76,10 @@ test('application delegates Free4Talk host lifecycle and inbound routing to the 
   assert.doesNotMatch(app, /bridge\.subscribe/);
   assert.doesNotMatch(app, /isAppMessage\(/);
   assert.match(sessionHook, /bridge\.ready\(\)/);
-  assert.match(sessionHook, /authorizeMoveRequest/);
-  assert.match(sessionHook, /authorizeGameAction/);
-  assert.match(sessionHook, /decideIncomingSnapshot/);
-  assert.match(sessionHook, /CHAT_HISTORY/);
+  assert.match(messageRouter, /authorizeMoveRequest/);
+  assert.match(messageRouter, /authorizeGameAction/);
+  assert.match(messageRouter, /decideIncomingSnapshot/);
+  assert.match(messageRouter, /CHAT_HISTORY/);
   assert.match(bridge, /event\.source !== window\.parent/);
   assert.match(bridge, /event\.origin !== PARENT_ORIGIN/);
 });
@@ -140,7 +141,7 @@ test('session and game action hooks use explicit handler contracts instead of an
   assert.match(actionsHook, /broadcast: \(message: AppMessage\) => void/);
   assert.match(bridge, /type Listener = \(message: unknown\) => void/);
   assert.doesNotMatch(bridge, /\bany\b/);
-  assert.match(sessionHook, /isBridgeMessage/);
+  assert.match(messageRouter, /isBridgeMessage/);
 });
 
 
@@ -156,4 +157,14 @@ test('application delegates snapshot installation and authoritative move commits
   assert.match(gameSessionHook, /chess\.undo\(\)/);
   assert.match(gameSessionHook, /turnStartedAt/);
   assert.match(gameSessionHook, /playMoveSound/);
+});
+
+
+test('inbound Free4Talk routing is isolated from bridge lifecycle', () => {
+  assert.match(sessionHook, /createFree4TalkMessageHandler/);
+  assert.doesNotMatch(sessionHook, /authorizeMoveRequest|authorizeGameAction|isAppMessage/);
+  assert.match(messageRouter, /message\\.from/);
+  assert.match(messageRouter, /senderId: sender/);
+  assert.match(messageRouter, /senderRole !== 'OWNER'/);
+  assert.match(messageRouter, /participantsRef\\.current\\.some/);
 });

@@ -18,7 +18,7 @@ test('bridge pins the documented Free4Talk parent origin', () => {
 });
 
 test('bridge validates both parent window and exact origin', () => {
-  assert.match(bridge, /event\.source\s*!==\s*window\.parent/);
+  assert.match(bridge, /event\.source\s*!==\s*this\.hostWindow\.parent/);
   assert.match(bridge, /event\.origin\s*!==\s*PARENT_ORIGIN/);
 });
 

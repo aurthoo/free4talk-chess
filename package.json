@@ -2,6 +2,7 @@
   "name": "free4talk-chess",
   "private": true,
   "version": "0.3.3",
+  "author": "Hasib <admin@hasib.dev>",
   "type": "module",
   "packageManager": "pnpm@9.15.0",
   "scripts": {

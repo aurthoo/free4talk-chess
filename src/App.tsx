@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move } from 'chess.js';
+import pkg from '../package.json' with { type: 'json' };
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
@@ -229,6 +230,7 @@ export default function App() {
   const currentPlayerName = (id: string) => id === 'STOCKFISH' ? 'Stockfish' : id === me?.id ? 'You' : 'Room player';
   const whiteName = snapshot ? currentPlayerName(snapshot.whiteId) : 'White';
   const blackName = snapshot ? currentPlayerName(snapshot.blackId) : 'Black';
+  const copyright = '© 2026 Hasib. All rights reserved.';
 
   return (
     <main className={`app-shell ${displayMode === 'MINIMIZED' ? 'is-minimized' : ''}`}>
@@ -303,7 +305,7 @@ export default function App() {
       )}
 
       {pendingPromotion && <div className="modal-backdrop"><div className="promotion-modal"><h3>Promote pawn</h3><p>Choose a piece for your pawn.</p><div className="promotion-options">{['q','r','b','n'].map((p, i) => <button key={p} onClick={() => choosePromotion(p)}>{['♛','♜','♝','♞'][i]}<small>{['Queen','Rook','Bishop','Knight'][i]}</small></button>)}</div></div></div>}
-      <footer>Free4Talk Chess <span>·</span> Legal moves · Live clocks · Stockfish · PGN export</footer>
+      <footer>Free4Talk Chess <span>v{pkg.version}</span> <span>·</span> {pkg.author} <span>·</span> {copyright} <span>·</span> Legal moves · Live clocks · Stockfish · PGN export</footer>
     </main>
   );
 }

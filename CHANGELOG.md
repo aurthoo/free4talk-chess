@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Correct existing en-passant and pawn-promotion fixtures so they use `chess.js`'s actual empty-square return value and a legal king position.
 - Pin TypeScript 6.0.3 to restore compatibility with the configured `typescript-eslint` release.
 - Refactor render-time ref access in the app and training panel so the current React Hooks lint rules pass.
 - Require revisioned, idempotent game-action requests and validate guest resignation, draw-offer, draw-acceptance and rematch requests on the OWNER.

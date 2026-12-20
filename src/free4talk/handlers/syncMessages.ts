@@ -3,6 +3,7 @@ import type { RouterContext, SenderMessage } from './types';
 
 export function handleSyncMessage(context: RouterContext, { sender, data }: SenderMessage): boolean {
   if (data.type === 'HELLO' || data.type === 'SYNC_REQUEST') {
+    if (!context.participantsRef.current.some(participant => participant.id === sender)) return true;
     if (context.meRef.current?.role === 'OWNER') {
       if (context.snapshotRef.current)
         context.bridge.send(sender, { app: 'F4T_CHESS', type: 'STATE', snapshot: context.snapshotRef.current }, 'TCP');

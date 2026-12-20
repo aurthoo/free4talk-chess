@@ -559,6 +559,7 @@ export default function App() {
               <div className="board-frame"><GameBoard
                 fen={snapshot?.fen || START_FEN}
                 orientation={orientation}
+                playerColor={localColor}
                 legalDests={legalDests}
                 canMove={!!snapshot && !!localColor && localColor === (sideToMove === 'w' ? 'white' : 'black') && !snapshot.result && ready && ownerAvailable}
                 boardTheme={boardTheme}

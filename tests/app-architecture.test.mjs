@@ -15,6 +15,7 @@ const moveHook = await readFile(new URL('../src/features/game/hooks/useMoveContr
 const opening = await readFile(new URL('../src/chess/opening.ts', import.meta.url), 'utf8');
 const actionsHook = await readFile(new URL('../src/features/game/hooks/useGameActions.ts', import.meta.url), 'utf8');
 const sessionHook = await readFile(new URL('../src/free4talk/useFree4TalkSession.ts', import.meta.url), 'utf8');
+const sessionHandlers = await readFile(new URL('../src/free4talk/sessionHandlers.ts', import.meta.url), 'utf8');
 const bridge = await readFile(new URL('../src/free4talk/protocol.ts', import.meta.url), 'utf8');
 
 test('application delegates Chessground rendering to the game feature', () => {
@@ -122,4 +123,18 @@ test('application delegates analysis, training and statistics presentation to fe
   assert.match(featureTabs, /<TrainingPanel/);
   assert.match(featureTabs, /Chess statistics/);
   assert.match(featureTabs, /record\.games\.slice\(0, 8\)/);
+});
+
+
+test('session and game action hooks use explicit handler contracts instead of any refs', () => {
+  assert.match(app, /useRef\(createSessionHandlers\(\)\)/);
+  assert.match(app, /handlersRef\.current = \{ installSnapshot, publishState, updateAfterMove, broadcast \}/);
+  assert.match(sessionHook, /handlersRef: SessionHandlersRef/);
+  assert.match(sessionHook, /data\?: unknown/);
+  assert.match(sessionHook, /message\.data\.filter\(isParticipant\)/);
+  assert.match(sessionHandlers, /export interface SessionHandlers/);
+  assert.match(sessionHandlers, /updateAfterMove: \(move: Move\) => void/);
+  assert.doesNotMatch(sessionHook, /\bany\b/);
+  assert.doesNotMatch(actionsHook, /handlersRef|\bany\b/);
+  assert.match(actionsHook, /broadcast: \(message: AppMessage\) => void/);
 });

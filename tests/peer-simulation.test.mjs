@@ -85,7 +85,7 @@ test('snapshot sync rejects non-OWNER senders and invalid timestamps', () => {
 
 import { Chess } from 'chess.js';
 import { authorizeMoveRequest } from '../src/chess/authority.ts';
-import { mergeChatEntries, MAX_CHAT_HISTORY } from '../src/free4talk/session.ts';
+import { getAssignedPlayerColor, mergeChatEntries, MAX_CHAT_HISTORY } from '../src/free4talk/session.ts';
 
 test('two peers converge after an authorized legal move; stale and replayed requests fail', () => {
   const initial = {
@@ -141,4 +141,38 @@ test('chat live delivery and reconnect history merge without duplicates and stay
   }));
   assert.equal(mergeChatEntries([], many).length, MAX_CHAT_HISTORY);
   assert.equal(mergeChatEntries([], many)[0].id, 'message-5');
+});
+
+
+test('assigned player color resolves both sides and leaves spectators unassigned', () => {
+  assert.equal(getAssignedPlayerColor('owner-1', 'guest-1', 'owner-1'), 'white');
+  assert.equal(getAssignedPlayerColor('owner-1', 'guest-1', 'guest-1'), 'black');
+  assert.equal(getAssignedPlayerColor('owner-1', 'guest-1', 'spectator-1'), null);
+  assert.equal(getAssignedPlayerColor('owner-1', 'guest-1', null), null);
+});
+
+test('the Black guest can make a legal move after the White owner opens', () => {
+  const ownerChess = new Chess();
+  const processed = new Set();
+  const whiteOpening = ownerChess.move({ from: 'e2', to: 'e4' });
+  assert.equal(whiteOpening.san, 'e4');
+  assert.equal(ownerChess.turn(), 'b');
+
+  const blackRequest = {
+    gameId: 'black-turn-game', revision: 1, requestId: 'black-e7e5', from: 'e7', to: 'e5',
+  };
+  const decision = authorizeMoveRequest({
+    request: blackRequest, senderId: 'guest-1', expectedPlayerId: 'guest-1',
+    gameId: 'black-turn-game', revision: 1, gameFinished: false,
+    processedRequestIds: processed,
+  });
+  assert.deepEqual(decision, { accepted: true });
+
+  const blackMove = ownerChess.move({ from: blackRequest.from, to: blackRequest.to });
+  assert.equal(blackMove.san, 'e5');
+  assert.equal(ownerChess.turn(), 'w');
+  const guestChess = new Chess(ownerChess.fen());
+  assert.equal(guestChess.fen(), ownerChess.fen());
+  assert.deepEqual(ownerChess.history(), ['e4', 'e5']);
+  assert.deepEqual(guestChess.history(), []); // A FEN snapshot synchronizes position, not local move history.
 });

@@ -3,6 +3,8 @@ import { Chess, type Move } from 'chess.js';
 import type { MutableRefObject } from 'react';
 import { isGameSnapshot, type AppMessage, type GameSnapshot } from '../../../chess/validation';
 import { playMoveSound } from '../utils/playMoveSound';
+import { loadOwnerSnapshot, saveOwnerSnapshot } from '../../../free4talk/ownerSnapshotStorage';
+import type { Participant } from '../../../free4talk/protocol';
 
 interface UseGameSessionOptions {
   snapshotRef: MutableRefObject<GameSnapshot | null>;
@@ -17,13 +19,14 @@ interface UseGameSessionOptions {
   soundEnabled: boolean;
   displayMode: 'NORMAL' | 'MINIMIZED';
   broadcast: (message: AppMessage) => void;
+  ownerId: string | null;
 }
 
 /** Owns local game-session snapshots and OWNER-authoritative state transitions. */
 export function useGameSession(options: UseGameSessionOptions) {
   const {
     snapshotRef, gameRef, setSnapshot, setNotice, drawOfferRef, drawOfferFromRef,
-    setDrawOffer, setDrawOfferFrom, isOwner, soundEnabled, displayMode, broadcast,
+    setDrawOffer, setDrawOfferFrom, isOwner, soundEnabled, displayMode, broadcast, ownerId,
   } = options;
 
   const installSnapshot = useCallback((next: GameSnapshot) => {
@@ -35,6 +38,7 @@ export function useGameSession(options: UseGameSessionOptions) {
       if (chess.fen() !== next.fen) return;
       gameRef.current = chess;
       snapshotRef.current = next;
+      if (isOwner && ownerId && next.mode === 'room') saveOwnerSnapshot(ownerId, next);
       setSnapshot(next);
       drawOfferRef.current = false;
       drawOfferFromRef.current = null;
@@ -44,7 +48,21 @@ export function useGameSession(options: UseGameSessionOptions) {
     } catch {
       // Ignore malformed or untrusted remote state.
     }
-  }, [snapshotRef, gameRef, setSnapshot, drawOfferRef, drawOfferFromRef, setDrawOffer, setDrawOfferFrom, setNotice]);
+  }, [snapshotRef, gameRef, setSnapshot, drawOfferRef, drawOfferFromRef, setDrawOffer, setDrawOfferFrom, setNotice, isOwner, ownerId]);
+
+  const restoreOwnerSnapshot = useCallback((currentOwnerId: string, participants: Participant[]) => {
+    if (!isOwner || ownerId !== currentOwnerId || snapshotRef.current) return false;
+    const stored = loadOwnerSnapshot(currentOwnerId, participants);
+    if (!stored) return false;
+    const now = Date.now();
+    const restored: GameSnapshot = { ...stored, revision: (stored.revision || 0) + 1,
+      turnStartedAt: stored.paused || stored.result ? null : now, updatedAt: now };
+    installSnapshot(restored);
+    if (snapshotRef.current?.gameId !== restored.gameId) return false;
+    broadcast({ app: 'F4T_CHESS', type: 'STATE', snapshot: restored });
+    setNotice('Your last room game was restored on this device. The clock resumes from its saved remaining time.');
+    return true;
+  }, [isOwner, ownerId, snapshotRef, installSnapshot, broadcast, setNotice]);
 
   const publishState = useCallback((next: GameSnapshot) => {
     if (!isOwner) return;
@@ -119,5 +137,5 @@ export function useGameSession(options: UseGameSessionOptions) {
     commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]);
   }, [commitMove]);
 
-  return { installSnapshot, publishState, updateAfterMove, commitMove, handleEngineMove };
+  return { installSnapshot, publishState, updateAfterMove, commitMove, handleEngineMove, restoreOwnerSnapshot };
 }

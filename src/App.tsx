@@ -8,6 +8,7 @@ import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable
 import TrainingPanel from './features/TrainingPanel';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import { useStockfish } from './features/game/hooks/useStockfish';
+import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
 
@@ -69,12 +70,11 @@ export default function App() {
   const chatRef = useRef<ChatEntry[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
-  const [rating, setRating] = useState(() => Number(localStorage.getItem('f4t-chess-rating') || 1200));
-  const [record, setRecord] = useState(() => { try { return JSON.parse(localStorage.getItem('f4t-chess-record') || '{"wins":0,"losses":0,"draws":0,"games":[]}'); } catch { return { wins: 0, losses: 0, draws: 0, games: [] as any[] }; } });
   const processedRequests = useRef(new Set<string>());
-  const recordedGames = useRef(new Set<string>());
   const handlersRef = useRef<any>({});
   const startGameRef = useRef<(opponentId?: string) => void>(() => {});
+
+  const { rating, record } = useLocalGameStats(snapshot, me?.id);
 
   const isOwner = me?.role === 'OWNER';
   const ownerAvailable = isSessionOwnerAvailable(me?.role || null, participants);
@@ -457,22 +457,6 @@ export default function App() {
   };
 
 
-  useEffect(() => {
-    if (!snapshot?.result || recordedGames.current.has(snapshot.gameId)) return;
-    recordedGames.current.add(snapshot.gameId);
-    const myColor = snapshot.whiteId === me?.id ? 'white' : snapshot.blackId === me?.id ? 'black' : null;
-    const outcome = snapshot.result === '1/2-1/2' ? 'draw' : snapshot.result === '1-0' ? 'white' : 'black';
-    const mine = myColor ? (outcome === 'draw' ? 'draw' : outcome === myColor ? 'win' : 'loss') : 'spectated';
-    if (mine === 'spectated') return;
-    const nextRecord = { ...record, [mine === 'win' ? 'wins' : mine === 'loss' ? 'losses' : 'draws']: record[mine === 'win' ? 'wins' : mine === 'loss' ? 'losses' : 'draws'] + 1,
-      games: [{ id: snapshot.gameId, result: snapshot.result, mode: snapshot.mode, moves: snapshot.san.length, date: new Date().toISOString() }, ...record.games].slice(0, 50) };
-    const delta = mine === 'win' ? 12 : mine === 'loss' ? -12 : 0;
-    const nextRating = Math.max(100, rating + delta);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- completed-game results must update local statistics.
-    setRecord(nextRecord); setRating(nextRating);
-    localStorage.setItem('f4t-chess-record', JSON.stringify(nextRecord));
-    localStorage.setItem('f4t-chess-rating', String(nextRating));
-  }, [snapshot?.result, snapshot?.gameId, snapshot?.whiteId, snapshot?.blackId, snapshot?.mode, snapshot?.san, me?.id, record, rating]);
 
   const recognizedOpening = useMemo(() => {
     const moves = (snapshot?.san || []).slice(0, 6).join(' ');

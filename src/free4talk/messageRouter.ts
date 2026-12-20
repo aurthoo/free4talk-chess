@@ -37,7 +37,7 @@ export interface UseFree4TalkSessionOptions {
   setDrawOfferFrom: (id: string | null) => void;
 }
 
-type BridgeMessage = { cmd: string; data?: unknown; from?: string };
+type BridgeMessage = { cmd: string; data?: unknown; from?: unknown };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isBridgeMessage = (value: unknown): value is BridgeMessage =>
@@ -72,7 +72,7 @@ export function createFree4TalkMessageHandler(options: UseFree4TalkSessionOption
     if (handleHostMessage(context, message)) return;
     if (message.cmd !== 'MESSAGE' || !isAppMessage(message.data)) return;
     const data = message.data;
-    const sender = String(message.from || '');
+    const sender = typeof message.from === 'string' ? message.from : '';
     // Free4Talk's outer sender is authoritative; payload identities are never used as sender.
     if (!sender || sender === context.meRef.current?.id) return;
     const incoming = { sender, data };

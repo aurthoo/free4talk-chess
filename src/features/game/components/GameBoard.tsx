@@ -50,7 +50,7 @@ export default function GameBoard({
     }
 
     elementRef.current.dataset.theme = boardTheme;
-  }, [fen, orientation, legalDests, canMove, boardTheme, onMove]);
+  }, [fen, orientation, playerColor, legalDests, canMove, boardTheme, onMove]);
 
   useEffect(() => () => {
     boardRef.current?.destroy();

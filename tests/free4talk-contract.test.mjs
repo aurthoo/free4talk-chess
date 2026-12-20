@@ -27,8 +27,8 @@ test('bridge sends READY once and targets the documented origin', () => {
 });
 
 test('application gates its connected state on host READY', () => {
-  assert.match(router, /message\.cmd\s*===\s*'READY'/);
-  assert.match(router, /setReady\(true\)/);
+  assert.match(hostMessages, /message\.cmd === 'READY'/);
+  assert.match(hostMessages, /setReady\(true\)/);
 });
 
 test('bridge sends MESSAGE with TCP by default and uses recipient IDs', () => {
@@ -39,6 +39,7 @@ test('bridge sends MESSAGE with TCP by default and uses recipient IDs', () => {
 
 test('application identifies forwarded senders from message.from', () => {
   assert.match(router, /message\.from/);
+  assert.match(router, /typeof message\.from === 'string'/);
 });
 
 test('application suppresses sound while the app is minimized', () => {
@@ -48,9 +49,16 @@ test('application suppresses sound while the app is minimized', () => {
 test('host bridge lifecycle is separate from inbound message routing', () => {
   assert.match(session, /createFree4TalkMessageHandler/);
   assert.doesNotMatch(session, /authorizeMoveRequest|authorizeGameAction|isAppMessage/);
-  assert.match(router, /authorizeMoveRequest/);
-  assert.match(router, /authorizeGameAction/);
-  assert.match(router, /decideIncomingSnapshot/);
-  assert.match(router, /CHAT_HISTORY/);
-  assert.match(router, /if \(!sender \|\| sender === meRef\.current\?\.id\) return/);
+  assert.match(router, /handleHostMessage/);
+  assert.match(router, /handleSyncMessage/);
+  assert.match(router, /handleMoveMessage/);
+  assert.match(router, /handleGameActionMessage/);
+  assert.match(router, /handleChatMessage/);
+  assert.match(syncMessages, /decideIncomingSnapshot/);
+  assert.match(syncMessages, /participantsRef\.current\.some/);
+  assert.match(moveMessages, /authorizeMoveRequest/);
+  assert.match(moveMessages, /senderId: sender/);
+  assert.match(gameActionMessages, /authorizeGameAction/);
+  assert.match(chatMessages, /participantsRef\.current\.some/);
+  assert.match(chatMessages, /participantsRef\.current\.find/);
 });

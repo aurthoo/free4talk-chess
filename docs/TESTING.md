@@ -40,7 +40,7 @@ Use two separate Free4Talk accounts in the same room. Enable Developer Mode by a
 - [ ] Late app join receives the OWNER's current state when no local game exists.\n- [ ] Reconnect accepts only a newer revision for the same game or a newer game timestamp; duplicate, delayed and replayed snapshots cannot roll state backwards.
 - [ ] OWNER closing the app does not silently elect competing owners; guests see a clear unavailable/waiting state and cannot submit moves/actions until the original OWNER returns.
 - [ ] Spectators cannot submit moves or player-only actions.
-- [ ] Chat messages are bounded, rendered as text (not HTML), and delivered to intended participants.
+- [ ] Chat messages are bounded, rendered as text (not HTML), and delivered to intended participants.\n- [ ] A late join/reconnect receives the OWNER's bounded chat history; repeated live/history delivery does not duplicate messages.\n- [ ] Non-OWNER chat-history responses and malformed/oversized history payloads are ignored.
 - [ ] `MINIMIZED` mutes all app audio; returning to `NORMAL` restores user-enabled audio only.
 - [ ] PGN copy/download works and exported PGN reopens in a standard chess viewer.
 - [ ] Stockfish worker and WASM load from the deployed GitHub Pages subpath.

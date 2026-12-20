@@ -11,15 +11,15 @@ export class Free4TalkBridge {
   private readySent = false;
   private hostReady = false;
 
-  constructor() {
+  constructor(private readonly hostWindow: Pick<Window, 'parent' | 'addEventListener' | 'removeEventListener'> = window) {
     this.listener = (event: MessageEvent) => {
-      if (event.source !== window.parent || event.origin !== PARENT_ORIGIN) return;
+      if (event.source !== this.hostWindow.parent || event.origin !== PARENT_ORIGIN) return;
       const message = event.data;
       if (!message || typeof message !== 'object' || !('cmd' in message) || typeof message.cmd !== 'string') return;
       if (message.cmd === 'READY') this.hostReady = true;
       this.callbacks.forEach(callback => callback(message));
     };
-    window.addEventListener('message', this.listener);
+    this.hostWindow.addEventListener('message', this.listener);
   }
 
   subscribe(callback: Listener) {
@@ -32,13 +32,13 @@ export class Free4TalkBridge {
   ready() {
     if (this.readySent) return;
     this.readySent = true;
-    window.parent.postMessage({ cmd: 'READY' }, PARENT_ORIGIN);
+    this.hostWindow.parent.postMessage({ cmd: 'READY' }, PARENT_ORIGIN);
   }
 
   send(to: string | string[], data: unknown, protocol: 'TCP' | 'UDP' = 'TCP') {
     const recipients = Array.isArray(to) ? to.join('|') : to;
     if (!recipients) return;
-    window.parent.postMessage({
+    this.hostWindow.parent.postMessage({
       cmd: 'MESSAGE',
       protocol,
       to: recipients,
@@ -47,7 +47,7 @@ export class Free4TalkBridge {
   }
 
   destroy() {
-    window.removeEventListener('message', this.listener);
+    this.hostWindow.removeEventListener('message', this.listener);
     this.callbacks.clear();
   }
 }

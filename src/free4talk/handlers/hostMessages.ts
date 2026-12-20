@@ -1,4 +1,4 @@
-import { MAX_CHAT_HISTORY } from '../session';
+import { createOwnerSyncResponse, getGuestSyncRecovery, MAX_CHAT_HISTORY } from '../session';
 import type { RouterContext } from './types';
 import type { Participant, Role } from '../protocol';
 
@@ -26,14 +26,10 @@ export function handleHostMessage(context: RouterContext, message: { cmd: string
       if (recipients.length)
         bridge.send(recipients, { app: 'F4T_CHESS', type: 'CHAT_HISTORY', entries: chatRef.current.slice(-MAX_CHAT_HISTORY) }, 'TCP');
     } else if (meRef.current?.role === 'GUEST') {
-      const owner = list.find(p => p.role === 'OWNER');
-      if (owner) {
-        context.setNotice(snapshotRef.current
-          ? 'The session OWNER is back. Synchronizing the latest game…'
-          : 'The session OWNER is back. Waiting for a game update…');
-        bridge.send(owner.id, { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 }, 'TCP');
-      } else {
-        context.setNotice('The session OWNER is unavailable. Waiting for the OWNER to return; no replacement will be elected.');
+      const recovery = getGuestSyncRecovery(list, snapshotRef.current !== null);
+      context.setNotice(recovery.notice);
+      if (recovery.ownerId) {
+        bridge.send(recovery.ownerId, { app: 'F4T_CHESS', type: 'SYNC_REQUEST', version: 1 }, 'TCP');
       }
     }
   } else if (message.cmd === 'DISPLAY_MODE') {

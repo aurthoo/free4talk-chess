@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Chess, type Move } from 'chess.js';
+import { Chess } from 'chess.js';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/session';
 import FeatureTabs, { type FeatureTab } from './features/game/components/FeatureTabs';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import GameSidebar from './features/game/components/GameSidebar';
-import { playMoveSound } from './features/game/utils/playMoveSound';
 import { useStockfish } from './features/game/hooks/useStockfish';
 import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { useRoomChat } from './features/chat/hooks/useRoomChat';
@@ -15,7 +14,8 @@ import { createSessionHandlers } from './free4talk/sessionHandlers';
 import { useGameActions } from './features/game/hooks/useGameActions';
 import { useMoveController } from './features/game/hooks/useMoveController';
 import { recognizeOpening } from './chess/opening';
-import { isGameSnapshot, type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
+import { type AppMessage, type GameSnapshot, type GameMode } from './chess/validation';
+import { useGameSession } from './features/game/hooks/useGameSession';
 
 
 export default function App() {
@@ -75,29 +75,16 @@ export default function App() {
     mergeHistory: mergeChatHistory,
   } = useRoomChat({ me, ready, broadcast });
 
-  const installSnapshot = useCallback((next: GameSnapshot) => {
-    if (!isGameSnapshot(next)) return;
-    if (snapshotRef.current && next.gameId === snapshotRef.current.gameId && (next.revision || 0) <= (snapshotRef.current.revision || 0)) return;
-    try {
-      const chess = new Chess(next.fen);
-      if (chess.fen() !== next.fen) return;
-      gameRef.current = chess;
-      snapshotRef.current = next;
-      setSnapshot(next);
-      drawOfferRef.current = false;
-      drawOfferFromRef.current = null;
-      setDrawOffer(false);
-      setDrawOfferFrom(null);
-      setNotice(next.result || next.status);
-    } catch { /* Ignore malformed/untrusted remote state. */ }
-  }, []);
-
-  const publishState = useCallback((next: GameSnapshot) => {
-    const currentRevision = snapshotRef.current?.revision || 0;
-    const authoritative = { ...next, revision: Math.max(next.revision || 0, currentRevision + 1) };
-    installSnapshot(authoritative);
-    broadcast({ app: 'F4T_CHESS', type: 'STATE', snapshot: authoritative });
-  }, [broadcast, installSnapshot]);
+  const {
+    installSnapshot,
+    publishState,
+    updateAfterMove,
+    commitMove,
+    handleEngineMove,
+  } = useGameSession({
+    snapshotRef, gameRef, setSnapshot, setNotice, drawOfferRef, drawOfferFromRef,
+    setDrawOffer, setDrawOfferFrom, isOwner, soundEnabled, displayMode, broadcast,
+  });
 
   const { sideToMove, displayedWhite, displayedBlack } = useGameClock({
     snapshot,
@@ -105,53 +92,6 @@ export default function App() {
     clockMinutes,
     publishState,
   });
-
-  const updateAfterMove = useCallback((move: Move) => {
-    if (!isOwner || !snapshotRef.current) return;
-    const current = snapshotRef.current;
-    const chess = gameRef.current;
-    const elapsed = current.turnStartedAt ? Math.max(0, Date.now() - current.turnStartedAt) : 0;
-    const activeRemaining = move.color === 'w' ? current.whiteMs : current.blackMs;
-    if (elapsed >= activeRemaining) {
-      chess.undo();
-      const winner = move.color === 'w' ? 'Black' : 'White';
-      publishState({ ...current, fen: chess.fen(), pgn: chess.pgn(), san: chess.history(),
-        whiteMs: move.color === 'w' ? 0 : current.whiteMs,
-        blackMs: move.color === 'b' ? 0 : current.blackMs,
-        result: move.color === 'w' ? '0-1' : '1-0', status: `${move.color === 'w' ? 'White' : 'Black'} flagged — ${winner} wins`,
-        turnStartedAt: null, updatedAt: Date.now() });
-      return;
-    }
-    const next: GameSnapshot = {
-      ...current, revision: (current.revision || 0) + 1,
-      whiteMs: move.color === 'w' ? Math.max(0, current.whiteMs - elapsed) : current.whiteMs,
-      blackMs: move.color === 'b' ? Math.max(0, current.blackMs - elapsed) : current.blackMs,
-      fen: chess.fen(), pgn: chess.pgn(), san: chess.history(),
-      status: chess.isCheckmate() ? `Checkmate — ${chess.turn() === 'w' ? 'Black' : 'White'} wins` :
-        chess.isStalemate() ? 'Draw — stalemate' : chess.isDraw() ? 'Draw' :
-        chess.isCheck() ? `${chess.turn() === 'w' ? 'White' : 'Black'} in check` :
-        `${chess.turn() === 'w' ? 'White' : 'Black'} to move`,
-      result: chess.isCheckmate() ? (chess.turn() === 'w' ? '0-1' : '1-0') :
-        chess.isDraw() ? '1/2-1/2' : null,
-      turnStartedAt: Date.now(), updatedAt: Date.now()
-    };
-    publishState(next);
-    playMoveSound(soundEnabled && displayMode !== 'MINIMIZED', move.captured ? 'capture' : chess.isCheck() ? 'check' : 'move');
-    setNotice(`${move.san} played`);
-  }, [isOwner, publishState, soundEnabled, displayMode]);
-
-  const commitMove = useCallback((from: string, to: string, promotion?: string) => {
-    if (!snapshotRef.current || !isOwner) return;
-    const chess = gameRef.current;
-    try {
-      const move = chess.move({ from, to, ...(promotion ? { promotion } : {}) });
-      if (move) updateAfterMove(move);
-    } catch { setNotice('That move is not legal.'); }
-  }, [isOwner, updateAfterMove]);
-
-  const handleEngineMove = useCallback((uci: string) => {
-    commitMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]);
-  }, [commitMove]);
 
   const {
     engineStatus,

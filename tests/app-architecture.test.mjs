@@ -81,10 +81,10 @@ test('application delegates Free4Talk host lifecycle and inbound routing to the 
   assert.doesNotMatch(app, /bridge\.subscribe/);
   assert.doesNotMatch(app, /isAppMessage\(/);
   assert.match(sessionHook, /bridge\.ready\(\)/);
-  assert.match(messageRouter, /authorizeMoveRequest/);
-  assert.match(messageRouter, /authorizeGameAction/);
-  assert.match(messageRouter, /decideIncomingSnapshot/);
-  assert.match(messageRouter, /CHAT_HISTORY/);
+  assert.match(messageRouter, /handleMoveMessage/);
+  assert.match(messageRouter, /handleGameActionMessage/);
+  assert.match(syncMessages, /decideIncomingSnapshot/);
+  assert.match(hostMessages, /CHAT_HISTORY/);
   assert.match(bridge, /event\.source !== window\.parent/);
   assert.match(bridge, /event\.origin !== PARENT_ORIGIN/);
 });

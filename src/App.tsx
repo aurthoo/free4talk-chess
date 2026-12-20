@@ -4,11 +4,12 @@ import { START_FEN } from './chess/constants';
 import { Free4TalkBridge, type Participant, type Role, type DisplayMode } from './free4talk/protocol';
 import { authorizeGameAction, authorizeMoveRequest } from './chess/authority';
 import { acceptDraw, canRequestRematch, offerDraw, resignGame } from './chess/transitions';
-import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY, mergeChatEntries } from './free4talk/session';
+import { decideIncomingSnapshot, getAssignedPlayerColor, isSessionOwnerAvailable, MAX_CHAT_HISTORY } from './free4talk/session';
 import TrainingPanel from './features/TrainingPanel';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import { useStockfish } from './features/game/hooks/useStockfish';
 import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
+import { useRoomChat } from './features/chat/hooks/useRoomChat';
 import { useGameClock } from './features/game/hooks/useGameClock';
 import { isAppMessage, isGameSnapshot, type AppMessage, type ChatEntry, type GameSnapshot, type GameMode } from './chess/validation';
 
@@ -66,9 +67,6 @@ export default function App() {
   const processedActions = useRef(new Set<string>());
   const [boardTheme, setBoardTheme] = useState<BoardTheme>('classic');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [chat, setChat] = useState<ChatEntry[]>([]);
-  const chatRef = useRef<ChatEntry[]>([]);
-  const [chatDraft, setChatDraft] = useState('');
   const [activeTab, setActiveTab] = useState<'game' | 'analysis' | 'training' | 'stats'>('game');
   const processedRequests = useRef(new Set<string>());
   const handlersRef = useRef<any>({});
@@ -94,6 +92,16 @@ export default function App() {
     const recipients = participantsRef.current.filter(p => p.id !== id).map(p => p.id);
     if (recipients.length) bridgeRef.current?.send(recipients, data, 'TCP');
   }, []);
+
+  const {
+    entries: chat,
+    draft: chatDraft,
+    setDraft: setChatDraft,
+    send: sendChat,
+    entriesRef: chatRef,
+    mergeIncoming: mergeIncomingChat,
+    mergeHistory: mergeChatHistory,
+  } = useRoomChat({ me, ready, broadcast });
 
   const installSnapshot = useCallback((next: GameSnapshot) => {
     if (!isGameSnapshot(next)) return;
@@ -263,16 +271,6 @@ export default function App() {
     document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
   };
 
-  const sendChat = () => {
-    const text = chatDraft.trim().slice(0, 300);
-    if (!text || !me || !ready) return;
-    const messageId = crypto.randomUUID();
-    const entry: ChatEntry = { id: messageId, from: me.id, text, at: Date.now() };
-    chatRef.current = mergeChatEntries(chatRef.current, [entry]);
-    setChat(chatRef.current);
-    broadcast({ app: 'F4T_CHESS', type: 'CHAT', text, messageId, at: entry.at });
-    setChatDraft('');
-  };
 
   const sendAction = (action: 'RESIGN' | 'DRAW_OFFER' | 'DRAW_ACCEPT' | 'REMATCH') => {
     if (!snapshotRef.current) return;
@@ -417,14 +415,10 @@ export default function App() {
         }
         else if (data.type === 'CHAT') {
           if (!participantsRef.current.some(p => p.id === sender)) return;
-          chatRef.current = mergeChatEntries(chatRef.current, [{
-            id: data.messageId, from: sender, text: data.text, at: data.at
-          }]);
-          setChat(chatRef.current);
+          mergeIncomingChat({ id: data.messageId, from: sender, text: data.text, at: data.at });
         } else if (data.type === 'CHAT_HISTORY') {
           if (participantsRef.current.find(p => p.id === sender)?.role !== 'OWNER') return;
-          chatRef.current = mergeChatEntries(chatRef.current, data.entries);
-          setChat(chatRef.current);
+          mergeChatHistory(data.entries);
         }
       }
     });

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const board = await readFile(new URL('../src/features/game/components/GameBoard.tsx', import.meta.url), 'utf8');
 const boardPanel = await readFile(new URL('../src/features/game/components/GameBoardPanel.tsx', import.meta.url), 'utf8');
+const sidebar = await readFile(new URL('../src/features/game/components/GameSidebar.tsx', import.meta.url), 'utf8');
 const stockfishHook = await readFile(new URL('../src/features/game/hooks/useStockfish.ts', import.meta.url), 'utf8');
 const clockHook = await readFile(new URL('../src/features/game/hooks/useGameClock.ts', import.meta.url), 'utf8');
 const statsHook = await readFile(new URL('../src/features/game/hooks/useLocalGameStats.ts', import.meta.url), 'utf8');
@@ -12,6 +13,7 @@ const chatHook = await readFile(new URL('../src/features/chat/hooks/useRoomChat.
 
 test('application delegates Chessground rendering to the game feature', () => {
   assert.match(app, /from '\.\/features\/game\/components\/GameBoardPanel'/);
+  assert.match(app, /from '\.\/features\/game\/components\/GameSidebar'/);
   assert.doesNotMatch(app, /from ['"]@lichess-org\/chessground/);
   assert.doesNotMatch(app, /Chessground\(/);
 });
@@ -49,4 +51,12 @@ test('feature hooks own their respective external lifecycles and persistence', (
   assert.match(clockHook, /window\.setInterval/);
   assert.match(statsHook, /localStorage\.setItem/);
   assert.match(chatHook, /mergeChatEntries/);
+});
+
+test('game sidebar owns setup, move history and chat presentation', () => {
+  assert.match(sidebar, /NEW MATCH/);
+  assert.match(sidebar, /GAME RECORD/);
+  assert.match(sidebar, /ROOM CHAT/);
+  assert.match(sidebar, /onStartGame/);
+  assert.match(sidebar, /onSendChat/);
 });

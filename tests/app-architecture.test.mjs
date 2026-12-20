@@ -22,7 +22,7 @@ test('game board owns and disposes its Chessground instance', () => {
   assert.ok(board.includes('boardRef.current?.destroy()'));
 });
 
-test('manual orientation does not change the assigned player's movable color', () => {
+test("manual orientation does not change the assigned player's movable color", () => {
   assert.match(board, /orientation,\s*playerColor/);
   assert.match(board, /color:\s*canMove\s*\?\s*playerColor\s*\|\|\s*undefined/);
 });

@@ -6,6 +6,7 @@ const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const board = await readFile(new URL('../src/features/game/components/GameBoard.tsx', import.meta.url), 'utf8');
 const boardPanel = await readFile(new URL('../src/features/game/components/GameBoardPanel.tsx', import.meta.url), 'utf8');
 const sidebar = await readFile(new URL('../src/features/game/components/GameSidebar.tsx', import.meta.url), 'utf8');
+const mobileControls = await readFile(new URL('../src/features/game/components/MobileGameControls.tsx', import.meta.url), 'utf8');
 const featureTabs = await readFile(new URL('../src/features/game/components/FeatureTabs.tsx', import.meta.url), 'utf8');
 const stockfishHook = await readFile(new URL('../src/features/game/hooks/useStockfish.ts', import.meta.url), 'utf8');
 const clockHook = await readFile(new URL('../src/features/game/hooks/useGameClock.ts', import.meta.url), 'utf8');
@@ -202,4 +203,20 @@ test('compact room layout keeps the board primary and secondary panels collapsib
   assert.match(styles, /env\(safe-area-inset-bottom\)/);
   assert.match(styles, /100dvh/);
   assert.doesNotMatch(styles, /fonts\.googleapis\.com/);
+});
+
+
+test('mobile game controls expose safe, thumb-friendly match actions', () => {
+  assert.match(app, /from '\.\/features\/game\/components\/MobileGameControls'/);
+  assert.match(app, /<MobileGameControls/);
+  assert.match(mobileControls, /aria-expanded=\{open\}/);
+  assert.match(mobileControls, /aria-controls="mobile-game-actions"/);
+  assert.match(mobileControls, /Confirm resignation/);
+  assert.match(mobileControls, /Keep playing/);
+  assert.match(mobileControls, /DRAW_ACCEPT/);
+  assert.match(mobileControls, /disabled=\{!isOwner \|\| !snapshot\.san\.length\}/);
+  assert.match(mobileControls, /onAction\('REMATCH'\)/);
+  assert.match(styles, /\.mobile-game-controls\{display:none\}/);
+  assert.match(styles, /@media\(max-width:720px\)/);
+  assert.match(styles, /min-height:44px/);
 });

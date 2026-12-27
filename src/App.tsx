@@ -6,6 +6,7 @@ import FeatureTabs, { type FeatureTab } from './features/game/components/Feature
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import GameSidebar from './features/game/components/GameSidebar';
 import MobileGameControls from './features/game/components/MobileGameControls';
+import MobileNewGameSetup from './features/game/components/MobileNewGameSetup';
 import { useStockfish } from './features/game/hooks/useStockfish';
 import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { useRoomChat } from './features/chat/hooks/useRoomChat';
@@ -222,6 +223,17 @@ export default function App() {
               recognizedOpening={recognizedOpening}
               rating={rating}
               record={record}
+            />}
+            {activeTab === 'game' && (!snapshot || snapshot.result) && <MobileNewGameSetup
+              mode={mode}
+              clockMinutes={clockMinutes}
+              isOwner={isOwner}
+              ready={ready}
+              meId={me?.id || null}
+              participants={participants}
+              onModeChange={setMode}
+              onClockMinutesChange={setClockMinutes}
+              onStartGame={startGame}
             />}
             {activeTab === 'game' && <MobileGameControls
               snapshot={snapshot}

@@ -135,3 +135,27 @@ footer{text-align:center;color:#657184;font-size:10px;padding:20px 0 5px}footer 
   .mobile-resign-confirm span{grid-column:1/-1;color:#e9dce0;font-size:11px}
   .mobile-resign-confirm .danger-action{background:#8f3945;border-color:#a94b58;color:#fff;font-weight:800}
 }
+
+
+/* Compact waiting-room setup: keep the chess surface first on mobile. */
+.mobile-new-game{display:none}
+@media(max-width:720px){
+  .side-panel>.setup-card{display:none}
+  .mobile-new-game{display:block;margin:8px 0 4px}
+  .mobile-new-game-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 14px;border:1px solid #405064;border-radius:9px;background:#273342;color:#edf3fa;font-size:12px;font-weight:750;text-align:left}
+  .mobile-new-game-trigger>span:last-child{color:#a9d77b;font-size:17px}
+  .mobile-new-game-sheet{display:flex;flex-direction:column;gap:9px;margin-top:7px;padding:11px;border:1px solid #354252;border-radius:10px;background:#1b2430;box-shadow:0 8px 24px #0004}
+  .mobile-setup-modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .mobile-setup-modes button{min-height:44px;border:1px solid #3b4a5c;border-radius:8px;background:#263241;color:#aebaca;font-size:11px;font-weight:650}
+  .mobile-setup-modes button.selected{border-color:#81b64c;background:#30412b;color:#e9f4df}
+  .mobile-setup-label{color:#aebaca;font-size:10px;font-weight:700}
+  .mobile-new-game-sheet select{width:100%;min-height:44px;padding:0 11px;border:1px solid #3b4a5c;border-radius:8px;background:#151d27;color:#edf3fa;font-size:11px}
+  .mobile-opponent-list{display:flex;flex-direction:column;gap:6px}
+  .mobile-opponent-list>button{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:7px 10px;border:1px solid #3b4a5c;border-radius:8px;background:#253140;color:#e8edf5;text-align:left;font-size:11px}
+  .mobile-opponent-list>button.selected{border-color:#81b64c;background:#2b3b29}
+  .mobile-opponent-avatar{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:#394656;font-size:17px}
+  .mobile-opponent-check{margin-left:auto;color:#a9d77b;font-weight:800}
+  .mobile-new-game-start{width:100%;min-height:46px;border:0;border-radius:8px;background:#81b64c;color:#17220f;font-size:12px;font-weight:850}
+  .mobile-new-game-start:disabled{opacity:.42}
+  .mobile-new-game-sheet .muted{margin:0}
+}

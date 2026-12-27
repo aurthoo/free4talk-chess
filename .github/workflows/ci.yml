@@ -1,11 +1,14 @@
 name: CI
+
+# GitHub-hosted CI is paused to conserve Actions quota.
+# Run the equivalent quality gate locally with: pnpm ci:local
+# Keep workflow_dispatch available for an intentional, manually-triggered run.
 on:
-  pull_request:
-  push:
-    branches: [main, develop]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -18,10 +21,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --no-frozen-lockfile
-      - run: pnpm lint
-      - name: Check formatting (legacy formatting debt is non-blocking)
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm ci:local
+      - name: Check formatting (advisory)
         run: pnpm format:check
         continue-on-error: true
-      - run: pnpm test
-      - run: pnpm build

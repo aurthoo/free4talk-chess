@@ -5,6 +5,7 @@ import { getAssignedPlayerColor, isSessionOwnerAvailable } from './free4talk/ses
 import FeatureTabs, { type FeatureTab } from './features/game/components/FeatureTabs';
 import GameBoardPanel, { type BoardTheme } from './features/game/components/GameBoardPanel';
 import GameSidebar from './features/game/components/GameSidebar';
+import MobileGameControls from './features/game/components/MobileGameControls';
 import { useStockfish } from './features/game/hooks/useStockfish';
 import { useLocalGameStats } from './features/game/hooks/useLocalGameStats';
 import { useRoomChat } from './features/chat/hooks/useRoomChat';
@@ -221,6 +222,15 @@ export default function App() {
               recognizedOpening={recognizedOpening}
               rating={rating}
               record={record}
+            />}
+            {activeTab === 'game' && <MobileGameControls
+              snapshot={snapshot}
+              meId={me?.id || null}
+              drawOffer={drawOffer}
+              drawOfferFrom={drawOfferFrom}
+              isOwner={isOwner}
+              onAction={sendAction}
+              onUndo={undo}
             />}
           </section>
 

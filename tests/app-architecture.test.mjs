@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
+const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const board = await readFile(new URL('../src/features/game/components/GameBoard.tsx', import.meta.url), 'utf8');
 const boardPanel = await readFile(new URL('../src/features/game/components/GameBoardPanel.tsx', import.meta.url), 'utf8');
@@ -194,7 +195,6 @@ test('inbound Free4Talk routing delegates protocol families to focused handlers'
 
 
 test('compact room layout keeps the board primary and secondary panels collapsible', async () => {
-  const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(sidebar, /<details className="sidebar-disclosure">/);
   assert.match(sidebar, /<summary>Move history<\/summary>/);
   assert.match(sidebar, /<summary>Players in room<\/summary>/);

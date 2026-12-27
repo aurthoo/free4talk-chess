@@ -15,3 +15,15 @@ The mobile action drawer is intentionally limited to the active game surface and
 ## Validation
 
 Source-contract tests verify the accessible trigger, confirmation flow, action wiring, OWNER-only undo, and compact CSS breakpoint. Test in the actual embedded room on iOS Safari and Android Chrome to confirm the drawer does not overlap the host's own controls and remains reachable with the on-screen keyboard closed.
+
+
+## New-game setup on mobile
+
+The waiting-room setup is presented as a compact disclosure beneath the primary game surface rather than as a full desktop sidebar card.
+
+- Room and Stockfish modes reuse the existing `mode`, `clockMinutes`, and `startGame` state/actions.
+- Room opponents are derived from currently connected GUEST participants; the OWNER-only start action is disabled until the host is ready and a valid opponent is present.
+- The selected participant ID is passed to the existing start action, which revalidates that the participant is still connected before creating the game.
+- Time controls remain the existing supported 1, 3, 5, 10, and 15 minute presets.
+- The sheet uses a 44px minimum touch target and exposes its expanded state to assistive technology.
+- The desktop setup card remains unchanged and is hidden only at the compact mobile breakpoint.

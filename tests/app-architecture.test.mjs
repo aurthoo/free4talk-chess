@@ -190,3 +190,16 @@ test('inbound Free4Talk routing delegates protocol families to focused handlers'
   assert.match(noticeMessages, /data\.gameId === current\.gameId/);
   assert.match(messageRouter, /handleNoticeMessage/);
 });
+
+
+test('compact room layout keeps the board primary and secondary panels collapsible', async () => {
+  const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(sidebar, /<details className="sidebar-disclosure">/);
+  assert.match(sidebar, /<summary>Move history<\/summary>/);
+  assert.match(sidebar, /<summary>Players in room<\/summary>/);
+  assert.match(sidebar, /<summary>Room chat<\/summary>/);
+  assert.match(styles, /@media\(max-width:720px\)/);
+  assert.match(styles, /env\(safe-area-inset-bottom\)/);
+  assert.match(styles, /100dvh/);
+  assert.doesNotMatch(styles, /fonts\.googleapis\.com/);
+});

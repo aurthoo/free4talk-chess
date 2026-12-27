@@ -1,4 +1,4 @@
-import { isGameSnapshot, type GameSnapshot } from '../chess/validation';
+import { isGameSnapshot, type GameSnapshot } from '../chess/validation.ts';
 import type { Participant } from './protocol';
 
 const STORAGE_KEY = 'free4talk-chess:owner-snapshot:v1';

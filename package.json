@@ -16,7 +16,8 @@
     "format:check": "prettier . --check",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:rules": "node --experimental-strip-types --test tests/chess-rules.test.mjs",
-    "test:contract": "node --experimental-strip-types --test tests/free4talk-contract.test.mjs tests/message-validation.test.mjs"
+    "test:contract": "node --experimental-strip-types --test tests/free4talk-contract.test.mjs tests/message-validation.test.mjs",
+    "ci:local": "pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {
     "@lichess-org/chessground": "10.5.0",

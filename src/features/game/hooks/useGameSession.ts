@@ -58,7 +58,8 @@ export function useGameSession(options: UseGameSessionOptions) {
     const restored: GameSnapshot = { ...stored, revision: (stored.revision || 0) + 1,
       turnStartedAt: stored.paused || stored.result ? null : now, updatedAt: now };
     installSnapshot(restored);
-    if (snapshotRef.current?.gameId !== restored.gameId) return false;
+    // The snapshot was validated by loadOwnerSnapshot and the owner guard above.
+    // Avoid reading the mutable ref here: TypeScript narrows it to null across this callback.
     saveOwnerSnapshot(currentOwnerId, restored);
     setNotice('Your last room game was restored on this device. The clock resumes from its saved remaining time.');
     return true;

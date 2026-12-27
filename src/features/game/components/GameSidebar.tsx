@@ -95,20 +95,27 @@ export default function GameSidebar({
         </section>
       )}
 
-      <section className="panel-card moves-card">
+<details className="sidebar-disclosure"><summary>Move history</summary>
+            <section className="panel-card moves-card">
         <div className="panel-heading"><div><span className="eyebrow">GAME RECORD</span><h2>Move history</h2></div><span className="move-count">{snapshot?.san.length || 0} plies</span></div>
         {snapshot?.san.length ? <div className="move-list">{Array.from({ length: Math.ceil(snapshot.san.length / 2) }, (_, index) => <div className="move-row" key={index}><span>{index + 1}.</span><b>{snapshot.san[index * 2]}</b><b>{snapshot.san[index * 2 + 1] || '…'}</b></div>)}</div> : <p className="muted empty-moves">Moves will appear here once the game begins.</p>}
         {snapshot?.pgn && <div className="pgn-actions"><button className="text-button" onClick={onCopyPgn}>Copy PGN ↗</button><button className="text-button" onClick={onExportPgn}>Download PGN ↓</button></div>}
         {snapshot?.san.length ? <p className="muted tiny">Opening: {recognizedOpening}</p> : null}
       </section>
 
-      <section className="panel-card room-card">
+</details>
+
+      <details className="sidebar-disclosure"><summary>Players in room</summary>
+            <section className="panel-card room-card">
         <div className="panel-heading"><div><span className="eyebrow">FREE4TALK SESSION</span><h2>Players in app</h2></div><span className="move-count">{participants.length}</span></div>
         {participants.map(participant => <div className="room-player" key={participant.id}><iframe title="Participant name" src={getParticipantNameUrl(participant.id)} /><span className={participant.role === 'OWNER' ? 'role-owner' : ''}>{participant.role}</span></div>)}
         <p className="muted tiny">{ownerAvailable ? 'Session OWNER available.' : 'Session OWNER unavailable — waiting for the original OWNER. No automatic transfer.'}</p><p className="muted tiny">{notice}</p>
       </section>
 
-      <section className="panel-card chat-card">
+</details>
+
+      <details className="sidebar-disclosure"><summary>Room chat</summary>
+            <section className="panel-card chat-card">
         <div className="panel-heading"><div><span className="eyebrow">ROOM CHAT</span><h2>Chess table</h2></div><span className="move-count">{chat.length}</span></div>
         <div className="chat-messages" aria-live="polite">
           {chat.length ? chat.slice(-30).map(item => <div className="chat-message" key={item.id}><b>{item.from === meId ? 'You' : item.from === participants.find(participant => participant.role === 'OWNER')?.id ? 'Host' : 'Player'}</b><span>{item.text}</span></div>) : <p className="muted">Say hello to the players in this app session.</p>}
@@ -118,7 +125,9 @@ export default function GameSidebar({
           <button type="submit" disabled={!ready || !chatDraft.trim()}>Send</button>
         </form>
         <p className="muted tiny">Messages use Free4Talk TCP and are visible to participants who have opened this app.</p>
-      </section>
+      </section></details>
+
+      
 
     </aside>
   );

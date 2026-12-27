@@ -117,3 +117,21 @@ footer{text-align:center;color:#657184;font-size:10px;padding:20px 0 5px}footer 
   .below-board{margin-top:3px}
   .side-panel{max-height:calc(100dvh - 42px);overflow:auto}
 }
+
+
+/* Thumb-friendly controls are rendered only on compact embedded layouts. */
+.mobile-game-controls{display:none}
+@media(max-width:720px){
+  .mobile-game-controls{display:block;margin:10px 0 4px;padding:0 0 calc(4px + env(safe-area-inset-bottom))}
+  .mobile-controls-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 14px;border:1px solid #405064;border-radius:9px;background:#273342;color:#edf3fa;font-size:12px;font-weight:750;text-align:left}
+  .mobile-controls-trigger>span:last-child{color:#a9d77b;font-size:17px}
+  .mobile-controls-sheet{display:flex;flex-direction:column;gap:8px;margin-top:7px;padding:10px;border:1px solid #354252;border-radius:10px;background:#1b2430;box-shadow:0 8px 24px #0004}
+  .mobile-action-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .mobile-action-grid button,.mobile-action-primary,.mobile-resign-trigger,.mobile-resign-confirm button{min-height:44px;padding:9px 12px;border:1px solid #405064;border-radius:8px;background:#293646;color:#e6edf6;font-size:11px;font-weight:650}
+  .mobile-action-grid button:disabled{opacity:.4}
+  .mobile-action-primary{background:#81b64c;border-color:#81b64c;color:#17220f;font-weight:800}
+  .mobile-resign-trigger{background:#39272b;border-color:#654047;color:#f0c7cc}
+  .mobile-resign-confirm{display:grid;grid-template-columns:1fr 1fr;gap:7px;align-items:center}
+  .mobile-resign-confirm span{grid-column:1/-1;color:#e9dce0;font-size:11px}
+  .mobile-resign-confirm .danger-action{background:#8f3945;border-color:#a94b58;color:#fff;font-weight:800}
+}

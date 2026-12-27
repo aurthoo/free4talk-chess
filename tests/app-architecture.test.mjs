@@ -220,3 +220,19 @@ test('mobile game controls expose safe, thumb-friendly match actions', () => {
   assert.match(styles, /@media\(max-width:720px\)/);
   assert.match(styles, /min-height:44px/);
 });
+
+
+test('mobile new-game setup is compact, accessible, and reuses existing match actions', async () => {
+  const setup = await readFile(new URL('../src/features/game/components/MobileNewGameSetup.tsx', import.meta.url), 'utf8');
+  assert.match(app, /from '\.\/features\/game\/components\/MobileNewGameSetup'/);
+  assert.match(app, /<MobileNewGameSetup/);
+  assert.match(app, /onStartGame=\{startGame\}/);
+  assert.match(setup, /aria-expanded=\{open\}/);
+  assert.match(setup, /aria-controls="mobile-new-game-sheet"/);
+  assert.match(setup, /aria-pressed=/);
+  assert.match(setup, /participants\.filter\(participant => participant\.role === 'GUEST'/);
+  assert.match(setup, /disabled=\{!ready \|\| !isOwner/);
+  assert.match(setup, /onStartGame\(mode === 'room' \? opponentId : undefined\)/);
+  assert.match(styles, /\.side-panel>\.setup-card\{display:none\}/);
+  assert.match(styles, /\.mobile-new-game-start\{width:100%;min-height:46px/);
+});
